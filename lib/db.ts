@@ -33,9 +33,9 @@ async function resolveSrvUri(uri: string): Promise<string> {
   const txtOptions = (txtRecords[0] || []).join("");
   const query = new URLSearchParams(parsed.search);
   if (txtOptions) {
-    for (const [key, value] of new URLSearchParams(txtOptions)) {
+    new URLSearchParams(txtOptions).forEach((value, key) => {
       if (!query.has(key)) query.set(key, value);
-    }
+    });
   }
 
   // Atlas SRV URIs normally default to TLS; preserve any explicit URI options.
