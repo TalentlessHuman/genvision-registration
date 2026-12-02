@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
+import PaymentStep, { type Account } from "./PaymentStep";
 
-type Participant = { fullName:string; email:string; mobile:string; whatsapp:string; gender:string; college:string; degree:string; otherDegree:string; branch:string };
-const blank = (): Participant => ({ fullName:"", email:"", mobile:"", whatsapp:"", gender:"", college:"", degree:"", otherDegree:"", branch:"" });
+type Participant = { aadhaar:string; fullName:string; email:string; mobile:string; whatsapp:string; gender:string; college:string; degree:string; otherDegree:string; branch:string };
+const blank = (): Participant => ({ aadhaar:"", fullName:"", email:"", mobile:"", whatsapp:"", gender:"", college:"", degree:"", otherDegree:"", branch:"" });
 const degrees = ["B.Sc.","B.Tech","M.Sc","M.Tech","PhD","Post Doc","Class 11","Class 12","Other"];
 
 export default function RegistrationForm() {
@@ -12,7 +13,7 @@ export default function RegistrationForm() {
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
-  const [success,setSuccess]=useState(false);
+  const [account,setAccount]=useState<Account|null>(null);
   const update=(k:keyof Participant,v:string)=>setPerson(old=>({...old,[k]:v}));
   const submit=async(e:React.FormEvent)=>{
     e.preventDefault();setBusy(true);setMessage("");
@@ -20,10 +21,10 @@ export default function RegistrationForm() {
       const res=await fetch("/api/registrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({participationType,teamName:participationType==="group"?teamName:"",...person,consent})});
       const data=await res.json();
       if(!res.ok) throw new Error(data.diagnostic ? `${data.error} (${data.diagnostic})` : (data.error||"That didn't go through. Please try again."));
-      setSuccess(true);
+      setAccount({loginId:data.loginId,temporaryPassword:data.temporaryPassword,fee:data.fee,paymentToken:data.paymentToken});
     } catch(err:any){setMessage(err instanceof TypeError ? "We couldn't reach the server. Please check your internet connection and try again." : (err.message||"Something went wrong on our end. Please try again in a moment."));} finally{setBusy(false);}
   };
-  if(success) return <section className="success-panel"><div className="success-icon">✓</div><div className="eyebrow">All done</div><h2>You're <em>in!</em></h2><p>Thanks for registering, {person.fullName.trim().split(" ")[0]}. We've got your details. {participationType==="group"&&teamName.trim()?`Your spot is saved under "${teamName.trim()}". Once your teammates register with the same team name, we'll group you all together.`:"You're registered as an individual participant."} Keep an eye on your inbox and WhatsApp for updates from the team.</p><button className="primary-btn" onClick={()=>{setTeamName("");setPerson(blank());setConsent(false);setParticipationType("individual");setSuccess(false);}}>Register someone else <span>↗</span></button></section>;
+  if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile}/>;
   return <form className="registration-form" onSubmit={submit}>
     <section className="form-section participation-section">
       <div className="section-head"><div><span className="step">Step 1</span><h2>First, how are you joining us?</h2><p>Going solo or with a team? Either works. Just pick what fits.</p></div><span className="required-note">Everything is required unless it says optional</span></div>
@@ -47,6 +48,7 @@ export default function RegistrationForm() {
         <label className="wide">Your college or school<input required value={person.college} onChange={e=>update("college",e.target.value)} placeholder="Full name, as printed on your student ID"/></label>
         <label>What are you studying?<select required value={person.degree} onChange={e=>update("degree",e.target.value)}><option value="">Choose your degree or class</option>{degrees.map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Branch or specialization<input required value={person.branch} onChange={e=>update("branch",e.target.value)} placeholder="e.g. Computer Science, Biomedical, Commerce"/></label>
+        <label>Aadhaar card number<input required inputMode="numeric" autoComplete="off" maxLength={14} value={person.aadhaar} onChange={e=>update("aadhaar",e.target.value.replace(/\D/g,"").slice(0,12).replace(/(\d{4})(?=\d)/g,"$1 "))} placeholder="12-digit Aadhaar number"/><small className="field-hint">We use this to create your login ID and keep only the last 4 digits.</small></label>
         {person.degree==="Other" && <label className="wide">Which degree or class is that?<input required value={person.otherDegree} onChange={e=>update("otherDegree",e.target.value)} placeholder="Tell us in your own words"/></label>}
       </div>
     </section>
@@ -57,7 +59,7 @@ export default function RegistrationForm() {
     <div className="form-end">
       <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} required/><span>I confirm that these details are correct, and I'm happy for Genvision to use them to manage my registration and run the event.</span></label>
       {message && <div className="error-message">{message}</div>}
-      <button className="primary-btn submit-btn" disabled={busy||!consent}>{busy?"Sending…":"Register me"} <span>↗</span></button>
+      <button className="primary-btn submit-btn" disabled={busy||!consent}>{busy?"Registering…":"Register me"} <span>↗</span></button>
       <p className="privacy-note">Your details are stored safely, and only the Genvision organizing team can see them.</p>
     </div>
   </form>;

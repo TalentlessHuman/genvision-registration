@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { registrationSchema } from "@/lib/validation";
 import { getAdmin } from "@/lib/auth";
+import { createParticipantAccount, BridgeError } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 const teamKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
@@ -10,19 +11,39 @@ export async function POST(req: NextRequest) {
   try {
     const parsed = registrationSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || "A few details look off. Please check the form and try again.", details: parsed.error.flatten() }, { status: 400 });
-    await connectDB();
-    const { default: ParticipantRegistration } = await import("@/models/ParticipantRegistration");
-    const clean = parsed.data;
-    const key = clean.participationType === "group" && clean.teamName ? teamKey(clean.teamName) : "";
-    const duplicateFilter = key
-      ? { teamNameKey: key, email: clean.email.toLowerCase() }
-      : { participationType: "individual", email: clean.email.toLowerCase() };
-    const duplicate = await ParticipantRegistration.findOne(duplicateFilter).lean();
-    if (duplicate) return NextResponse.json({ error: key ? "Good news: this email is already registered under this team name, so there's nothing more to do." : "Good news: this email is already registered for individual participation, so there's nothing more to do." }, { status: 409 });
-    const doc = await ParticipantRegistration.create({ ...clean, teamName: key ? clean.teamName : "", teamNameKey: key });
-    return NextResponse.json({ ok: true, registrationId: doc._id }, { status: 201 });
+    const { aadhaar, ...clean } = parsed.data;
+    const email = clean.email.toLowerCase();
+
+    // 1) Create the participant account on the main site (login ID, password, welcome email).
+    //    It also rejects an email that already has an account.
+    let account;
+    try {
+      account = await createParticipantAccount({
+        name: clean.fullName, email, phone: clean.mobile, whatsapp: clean.whatsapp, gender: clean.gender,
+        institute: clean.college, degree: clean.degree === "Other" && clean.otherDegree.trim() ? clean.otherDegree.trim() : clean.degree,
+        branch: clean.branch, teamName: clean.participationType === "group" ? clean.teamName : "",
+        participationType: clean.participationType, aadhaar
+      });
+    } catch (error) {
+      if (error instanceof BridgeError) return NextResponse.json({ error: error.message }, { status: error.status });
+      throw error;
+    }
+
+    // 2) Keep the admin analytics record. Failure here must not block the participant, who already has an account.
+    try {
+      await connectDB();
+      const { default: ParticipantRegistration } = await import("@/models/ParticipantRegistration");
+      const key = clean.participationType === "group" && clean.teamName ? teamKey(clean.teamName) : "";
+      const duplicateFilter = key ? { teamNameKey: key, email } : { participationType: "individual", email };
+      if (!(await ParticipantRegistration.findOne(duplicateFilter).lean())) {
+        await ParticipantRegistration.create({ ...clean, email, teamName: key ? clean.teamName : "", teamNameKey: key, aadhaarLast4: aadhaar.slice(-4) });
+      }
+    } catch (error: any) {
+      if (error?.code !== 11000) console.error("Analytics record failed after account creation", error);
+    }
+
+    return NextResponse.json({ ok: true, loginId: account.registrationId, temporaryPassword: account.temporaryPassword, fee: account.fee, paymentToken: account.paymentToken }, { status: 201 });
   } catch (error: any) {
-    if (error?.code === 11000) return NextResponse.json({ error: "Good news: this email is already registered under this team name, so there's nothing more to do." }, { status: 409 });
     console.error("Registration submit failed", error);
     return NextResponse.json({
       error: "Something went wrong on our end and your registration didn't go through. Please try again in a moment.",

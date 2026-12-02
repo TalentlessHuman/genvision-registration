@@ -6,6 +6,7 @@ export const registrationSchema = z.object({
   teamName: z.string().trim().max(100, "Team names can be up to 100 characters.").optional().default(""),
   fullName: z.string().trim().min(2, "Please enter your full name.").max(120, "That name is a bit too long."),
   email: z.string().trim().email("That email address doesn't look right. Please double-check it.").max(180, "That email address is too long."),
+  aadhaar: z.string().trim().transform(v => v.replace(/[\s-]/g, "")).refine(v => /^\d{12}$/.test(v), "Aadhaar numbers have 12 digits. Please double-check yours."),
   mobile: phone,
   whatsapp: phone,
   gender: z.enum(["Male", "Female", "Non-binary", "Other", "Prefer not to say"]),

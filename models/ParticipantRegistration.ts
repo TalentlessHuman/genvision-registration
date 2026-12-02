@@ -13,6 +13,7 @@ const ParticipantRegistrationSchema = new Schema({
   degree: { type: String, required: true },
   otherDegree: { type: String, default: "" },
   branch: { type: String, required: true, trim: true, maxlength: 140 },
+  aadhaarLast4: { type: String, default: "" },
   consent: { type: Boolean, required: true, default: false },
   createdAt: { type: Date, default: Date.now, index: true }
 }, { timestamps: false });

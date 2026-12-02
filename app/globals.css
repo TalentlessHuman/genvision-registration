@@ -82,3 +82,22 @@
 @keyframes gv-pop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
 @media(prefers-reduced-motion:reduce){.success-panel,.success-icon{animation:none}.primary-btn{transition:none}}
 @media(max-width:700px){.required-note{display:none}.hero p{font-size:15px}.footer{font-size:11px}}
+
+/* Payment step shown right after registering */
+.field-hint{font-size:12px;font-weight:400;color:#8492a7;line-height:1.5}
+.pay-panel{margin:50px 0;border:1px solid #39452b;background:#0b1109;padding:46px 38px;border-radius:18px;text-align:center;animation:gv-rise .5s ease both}
+.pay-panel h2{font-size:34px;margin:13px 0 10px}
+.pay-panel h2 em{font-style:normal;color:var(--lime)}
+.pay-lead{color:#aab4c4;font-size:15px;line-height:1.7;max-width:520px;margin:0 auto 24px}
+.cred-box{max-width:520px;margin:0 auto 24px;border:1px solid #2b3a22;background:#0a0f08;border-radius:12px;padding:18px 20px;text-align:left;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cred-box small{display:block;font-size:12px;color:#8492a7;margin-bottom:5px}
+.cred-box strong{font:500 15px 'DM Mono',monospace;color:var(--lime);overflow-wrap:anywhere}
+.cred-box p{grid-column:1/-1;margin:0;font-size:12px;color:#8c96a8;line-height:1.6}
+.pay-check{max-width:520px;margin:0 auto 14px;text-align:left}
+.pay-panel .error-message{max-width:520px;margin:15px auto 0;text-align:left}
+.pay-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.secondary-btn{background:transparent;color:#dce4f0;border:1px solid #3b4658;border-radius:999px;padding:15px 26px;font-size:14px;font-weight:700}
+.secondary-btn:not(:disabled):hover{border-color:#6b7a92}
+.secondary-btn:disabled{opacity:.55;cursor:wait}
+.pay-panel .privacy-note{max-width:520px;margin:18px auto 0}
+@media(max-width:700px){.pay-panel{padding:32px 18px}.cred-box{grid-template-columns:1fr}.pay-actions .primary-btn,.pay-actions .secondary-btn{width:100%}}
