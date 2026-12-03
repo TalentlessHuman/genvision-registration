@@ -1,48 +1,305 @@
 "use client";
-import { useEffect,useMemo,useState } from "react";
-import { ResponsiveContainer,BarChart,Bar,XAxis,YAxis,Tooltip,CartesianGrid,LineChart,Line,PieChart,Pie,Cell } from "recharts";
-import * as XLSX from "xlsx";
 
-const COLORS=["#d4ff24","#1558c9","#7b8ba7","#9c7cff","#36c6b0","#ff9f6e","#e4e9f2"];
-type Data={_id:string;teamName:string;teamNameKey?:string;participationType:string;createdAt:string;members:any[]};
-const short=(s:string,n=19)=>s.length>n?s.slice(0,n-1)+"…":s;
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import type { Participant } from "@/lib/bridge";
+import { MAIN_SITE } from "@/lib/site";
 
-export default function AdminDashboard(){
- const [auth,setAuth]=useState<boolean|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[error,setError]=useState(""),[data,setData]=useState<Data[]>([]),[analytics,setAnalytics]=useState<any>(null),[query,setQuery]=useState(""),[loading,setLoading]=useState(false),[selected,setSelected]=useState<Data|null>(null),[deleting,setDeleting]=useState<string|null>(null);
- const load=async()=>{setLoading(true);try{const [r,a]=await Promise.all([fetch("/api/registrations"),fetch("/api/analytics")]);if(r.status===401){setAuth(false);return;}const rd=await r.json(),ad=await a.json();setData(rd.registrations||[]);setAnalytics(ad);setAuth(true);}catch{setError("Could not load dashboard data.");}finally{setLoading(false);}};
- useEffect(()=>{fetch("/api/auth/me").then(r=>{if(r.ok)load();else setAuth(false)}).catch(()=>setAuth(false));},[]);
- const login=async(e:React.FormEvent)=>{e.preventDefault();setError("");const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});const d=await r.json();if(!r.ok){setError(d.error||"Login failed");return;}await load();};
- const logout=async()=>{await fetch("/api/auth/logout",{method:"POST"});setAuth(false);};
- const removeRegistration=async(target:{participantId?:string;teamNameKey?:string},confirmation:string)=>{
-  if(!window.confirm(confirmation))return;
-  const key=target.participantId||target.teamNameKey||"";
-  setDeleting(key);setError("");
-  try{
-   const response=await fetch("/api/registrations",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify(target)});
-   const result=await response.json();
-   if(!response.ok)throw new Error(result.error||"Unable to delete registration.");
-   setSelected(null);
-   await load();
-  }catch(e){setError(e instanceof Error?e.message:"Unable to delete registration.");}
-  finally{setDeleting(null);}
- };
- const filtered=useMemo(()=>{const q=query.toLowerCase();if(!q)return data;return data.filter(t=>t.teamName.toLowerCase().includes(q)||t.members.some(m=>[m.fullName,m.email,m.college,m.degree,m.branch].some((v:string)=>String(v).toLowerCase().includes(q))));},[data,query]);
- const exportRows=()=>{const rows=filtered.flatMap(t=>t.members.map((m:any,i:number)=>({"Participation Type":m.participationType==="group"?"Group":"Individual","Team Name":t.teamName==="Individual participation"?"":t.teamName,"Member #":i+1,"Full Name":m.fullName,"Email ID":m.email,"Mobile Number":m.mobile,"WhatsApp Number":m.whatsapp,"Gender":m.gender,"College":m.college,"Degree":m.degree==="Other"?m.otherDegree:m.degree,"Branch / Specialization":m.branch,"Submitted At":new Date(m.createdAt).toLocaleString()})));const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Participants");XLSX.writeFile(wb,"genvision-registrations.xlsx");};
- if(auth===null)return <main className="admin-shell"><div className="loading">Loading secure dashboard…</div></main>;
- if(!auth)return <main className="admin-shell login-shell"><a className="brand" href="/"><img className="brand-logo" src="/genvision-logo.png" alt="Genvision logo"/><span>GENVISION <b></b></span></a><form className="login-card" onSubmit={login}><span className="step">RESTRICTED ACCESS</span><h1>Admin <em>sign in.</em></h1><p>Sign in with your Genvision administrator credentials.</p><label>Admin email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@example.com"/></label><label>Password<input type="password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter password"/></label>{error&&<div className="error-message">{error}</div>}<button className="primary-btn">Sign in <span>↗</span></button><a className="back-link" href="/">← Back to registration</a></form></main>;
- const pie=analytics?.gender||[];
- return <main className="admin-shell"><header className="topbar"><a className="brand" href="/"><img className="brand-logo" src="/genvision-logo.png" alt="Genvision logo"/><span>GENVISION <b></b></span></a><div className="admin-top-right"><span className="admin-status"><i/> ADMIN WORKSPACE</span><button className="logout-btn" onClick={logout}>Sign out ↗</button></div></header>
- <section className="dashboard-title"><div><span className="eyebrow"><span className="pulse"/> LIVE REGISTRATION DATA</span><h1>Registration <em>overview.</em></h1><p>Monitor automatically grouped teams, individual participants, demographics and institutional reach.</p></div><button className="primary-btn export-btn" onClick={exportRows}>↓ Export Excel</button></section>
- <div className="stats-grid"><Stat label="TOTAL PARTICIPANTS" value={analytics?.totalParticipants??0} note="Individual members"/><Stat label="REGISTERED TEAMS" value={analytics?.totalTeams??0} note="Unique shared team names"/><Stat label="COLLEGES / INSTITUTIONS" value={analytics?.totalColleges??0} note="Unique institutions"/></div>
- <section className="charts-grid"><ChartCard title="Degree distribution" subtitle="Participants by academic level"><ResponsiveContainer width="100%" height={250}><BarChart data={analytics?.degree||[]} margin={{left:0,right:8,top:12,bottom:40}}><CartesianGrid strokeDasharray="3 3" stroke="#252a35"/><XAxis dataKey="name" tick={{fill:"#9ba5b6",fontSize:11}} angle={-28} textAnchor="end" interval={0}/><YAxis allowDecimals={false} tick={{fill:"#9ba5b6",fontSize:11}}/><Tooltip contentStyle={{background:"#111722",border:"1px solid #30394a",borderRadius:8}}/><Bar dataKey="value" fill="#1558c9" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></ChartCard>
- <ChartCard title="Gender distribution" subtitle="Participant breakdown"><ResponsiveContainer width="100%" height={250}><PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={58} outerRadius={88} paddingAngle={3}>{pie.map((_:any,i:number)=><Cell key={i} fill={COLORS[i%COLORS.length]}/>)}</Pie><Tooltip contentStyle={{background:"#111722",border:"1px solid #30394a",borderRadius:8}}/></PieChart></ResponsiveContainer><div className="legend">{pie.map((p:any,i:number)=><span key={p.name}><i style={{background:COLORS[i%COLORS.length]}}/>{p.name} · {p.value}</span>)}</div></ChartCard>
- <ChartCard title="Top participating colleges" subtitle="Top 10 by participant count"><ResponsiveContainer width="100%" height={250}><BarChart data={analytics?.colleges||[]} layout="vertical" margin={{left:10,right:12}}><CartesianGrid strokeDasharray="3 3" stroke="#252a35"/><XAxis type="number" allowDecimals={false} tick={{fill:"#9ba5b6",fontSize:11}}/><YAxis type="category" dataKey="name" width={125} tickFormatter={(v)=>short(v,18)} tick={{fill:"#9ba5b6",fontSize:10}}/><Tooltip contentStyle={{background:"#111722",border:"1px solid #30394a",borderRadius:8}}/><Bar dataKey="value" fill="#d4ff24" radius={[0,5,5,0]}/></BarChart></ResponsiveContainer></ChartCard>
- <ChartCard title="Registration activity" subtitle="Participants submitted over time"><ResponsiveContainer width="100%" height={250}><LineChart data={analytics?.registrationsByDay||[]} margin={{left:0,right:12,top:12,bottom:8}}><CartesianGrid strokeDasharray="3 3" stroke="#252a35"/><XAxis dataKey="date" tick={{fill:"#9ba5b6",fontSize:10}}/><YAxis allowDecimals={false} tick={{fill:"#9ba5b6",fontSize:11}}/><Tooltip contentStyle={{background:"#111722",border:"1px solid #30394a",borderRadius:8}}/><Line type="monotone" dataKey="value" stroke="#d4ff24" strokeWidth={2.5} dot={{r:3,fill:"#d4ff24"}}/></LineChart></ResponsiveContainer></ChartCard></section>
- <section className="records-panel"><div className="records-head"><div><span className="step">DATABASE</span><h2>Teams <span>{filtered.length}</span></h2></div><div className="search-wrap"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search teams, participants, colleges…"/></div></div>
- {error&&<div className="error-message" role="alert">{error}</div>}
- <div className="table-wrap"><table><thead><tr><th>TEAM</th><th>PARTICIPANTS</th><th>SUBMITTED</th><th></th></tr></thead><tbody>{filtered.map(t=><tr key={t._id}><td className="team-cell">{t.teamName}</td><td>{t.members.length} individual registrations</td><td>{new Date(t.createdAt).toLocaleDateString()}</td><td><div className="record-actions"><button className="view-btn" onClick={()=>setSelected(t)}>View details ↗</button><button className="delete-btn" disabled={deleting!==null} onClick={()=>removeRegistration(t.participationType==="group"?{teamNameKey:t.teamNameKey}:{participantId:t.members[0]?._id},t.participationType==="group"?`Delete the entire group “${t.teamName}” and all ${t.members.length} participants? This cannot be undone.`:`Delete the registration for ${t.members[0]?.fullName}? This cannot be undone.`)}>{deleting!==null?"Deleting…":t.participationType==="group"?"Delete group":"Delete participant"}</button></div></td></tr>)}</tbody></table>{filtered.length===0&&<div className="empty-state">{loading?"Loading registrations…":"No registrations found."}</div>}</div></section>
- {selected&&<div className="modal-backdrop" onClick={()=>setSelected(null)}><div className="detail-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><span className="step">{selected.participationType==="group"?"GROUP PARTICIPATION":"INDIVIDUAL PARTICIPATION"}</span><h2>{selected.teamName}</h2></div><button onClick={()=>setSelected(null)} className="close-btn">×</button></div><p className="modal-meta">Submitted {new Date(selected.createdAt).toLocaleString()} · {selected.members.length} participants</p>{selected.members.map((m:any,i:number)=><div className="detail-member" key={m._id}><div className="detail-member-head"><b>{`Participant ${i+1}`} · {m.fullName}</b><button className="delete-btn" disabled={deleting!==null} onClick={()=>removeRegistration({participantId:m._id},`Delete the registration for ${m.fullName}? This cannot be undone.`)}>{deleting===m._id?"Deleting…":"Delete participant"}</button></div><div className="detail-grid">{[["Email",m.email],["Mobile",m.mobile],["WhatsApp",m.whatsapp],["Gender",m.gender],["College",m.college],["Degree",m.degree==="Other"?m.otherDegree:m.degree],["Branch",m.branch]].map(([k,v])=><div key={k}><small>{k}</small><span>{v}</span></div>)}</div></div>)}</div></div>}
- <footer className="footer"><span>GENVISION · ADMIN</span><span>Private registration data</span></footer></main>;
+type Group = {
+  _id: string;
+  teamName: string;
+  teamNameKey?: string;
+  participationType: string;
+  createdAt: string;
+  members: Participant[];
+};
+
+type Analytics = {
+  gender: { name: string; value: number }[];
+  degree: { name: string; value: number }[];
+  branches: { name: string; value: number }[];
+  registrationsByDay: { date: string; value: number }[];
+};
+
+function Breakdown({ title, rows }: { title: string; rows: { name: string; value: number }[] }) {
+  const max = Math.max(1, ...rows.map(row => row.value));
+  return <section className="registration-admin-entry">
+    <h3>{title}</h3>
+    {!rows.length && <p>No registrations yet.</p>}
+    {rows.map(row => <div className="registration-admin-college" key={row.name}>
+      <span>{row.name}</span><strong>{row.value}</strong>
+      <meter aria-label={row.name} min={0} max={max} value={row.value} />
+    </div>)}
+  </section>;
 }
-function Stat({label,value,note}:{label:string;value:number;note:string}){return <div className="stat-card"><span>{label}</span><strong>{value.toLocaleString()}</strong><small>{note}</small></div>}
-function ChartCard({title,subtitle,children}:{title:string;subtitle:string;children:React.ReactNode}){return <div className="chart-card"><div className="chart-head"><div><h3>{title}</h3><p>{subtitle}</p></div><span className="chart-dot"/></div>{children}</div>}
+
+export default function AdminDashboard() {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [events, setEvents] = useState<Record<string, string>>({});
+  const [section, setSection] = useState<"participants" | "events" | "overview" | "analytics">("overview");
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [analyticsMessage, setAnalyticsMessage] = useState("");
+
+  async function loadAnalytics() {
+    setAnalyticsMessage("");
+    try {
+      const response = await fetch("/api/analytics");
+      if (!response.ok) throw new Error();
+      setAnalytics(await response.json());
+    } catch {
+      setAnalyticsMessage("Could not load analytics. Try again.");
+    }
+  }
+
+  const [query, setQuery] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/registrations");
+      if (response.status === 401) {
+        setSignedIn(false);
+        return;
+      }
+      setSignedIn(true);
+      if (!response.ok) throw new Error("Could not load registrations.");
+      const result = await response.json();
+      setGroups(result.registrations);
+      setEvents(result.events);
+    } catch (error) {
+      setSignedIn(previous => previous ?? false);
+      setMessage(error instanceof Error ? error.message : "Could not load registrations.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => { void load(); }, []);
+
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const credentials = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(credentials)
+      });
+      if (!response.ok) throw new Error("Sign-in failed. Check your email and password.");
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error();
+      setSignedIn(false);
+      setGroups([]);
+      setEvents({});
+      setAnalytics(null);
+      setMessage("");
+    } catch {
+      setMessage("Could not sign out. Try again.");
+    }
+  }
+
+  async function remove(target: { participantId?: string; teamNameKey?: string }, label: string) {
+    if (!window.confirm(`Delete ${label} from both sites?`)) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(target)
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        setMessage(result.error || "Could not delete registration.");
+      } else {
+        setMessage("Registration deleted.");
+      }
+      await load();
+    } catch {
+      setMessage("Could not verify deletion. Refresh the participant list before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const members = groups.flatMap(group => group.members);
+  const teams = groups.filter(group => group.teamNameKey);
+  const colleges = new Map<string, { name: string; count: number }>();
+  for (const member of members) {
+    const name = member.college?.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const college = colleges.get(key);
+    if (college) college.count += 1;
+    else colleges.set(key, { name, count: 1 });
+  }
+  const topColleges = Array.from(colleges.values()).sort((a, b) => b.count - a.count).slice(0, 8);
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleGroups = groups.filter(group => group.teamName.toLowerCase().includes(normalizedQuery)
+    || group.members.some(member => [member.fullName, member.email, member.college].some(
+      value => value?.toLowerCase().includes(normalizedQuery)
+    )));
+
+  async function exportRows() {
+    const XLSX = await import("xlsx");
+    const rows = visibleGroups.flatMap(group => group.members.map(member => ({
+      Name: member.fullName, Email: member.email, Phone: member.mobile, WhatsApp: member.whatsapp,
+      College: member.college, Degree: member.degree, Branch: member.branch, Gender: member.gender,
+      Team: member.teamName || "", Registered: member.createdAt
+    })));
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), "Participants");
+    XLSX.writeFile(book, "genvision-registrations.xlsx");
+  }
+
+  return (
+    <main className="registration-admin">
+      <header className="registration-admin-header">
+        <h1>Registration admin</h1>
+        <div>
+          <a href="/">Registration form</a>
+          {signedIn && <button type="button" onClick={logout} disabled={busy}>Sign out</button>}
+        </div>
+      </header>
+      {message && <p className="registration-admin-message" role="status">{message}</p>}
+      {signedIn === null && <p>Loading dashboard…</p>}
+      {signedIn === false && (
+        <form className="registration-admin-login" onSubmit={login}>
+          <h2>Sign in</h2>
+          <label>Email<input name="email" type="email" autoComplete="username" required /></label>
+          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+          <button disabled={busy}>Sign in</button>
+        </form>
+      )}
+      {signedIn && (
+        <>
+          <div className="registration-admin-toolbar">
+          <nav className="registration-admin-nav" aria-label="Registration administration">
+            <button type="button" aria-pressed={section === "overview"} onClick={() => setSection("overview")}>Overview</button>
+            <button type="button" aria-pressed={section === "analytics"} onClick={() => { setSection("analytics"); void loadAnalytics(); }}>Analytics</button>
+            <button type="button" aria-pressed={section === "participants"} onClick={() => setSection("participants")}>Participants &amp; teams</button>
+            <button type="button" aria-pressed={section === "events"} onClick={() => setSection("events")}>Event registrations</button>
+          </nav>
+          <button type="button" onClick={() => { setMessage(""); void load(); if (section === "analytics") void loadAnalytics(); }} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
+          </div>
+          <section aria-busy={busy}>
+            {section === "overview" ? (
+              <>
+                <h2>Registration overview</h2>
+                <dl className="registration-admin-stats">
+                  <div><dt>Participants</dt><dd>{members.length}</dd></div>
+                  <div><dt>Teams</dt><dd>{teams.length}</dd></div>
+                  <div><dt>Colleges</dt><dd>{colleges.size}</dd></div>
+                  <div><dt>Events</dt><dd>{Object.keys(events).length}</dd></div>
+                </dl>
+                <div className="registration-admin-overview">
+                  <section className="registration-admin-entry">
+                    <h3>Top colleges by registrations</h3>
+                    {!topColleges.length && <p>No college registrations yet.</p>}
+                    {topColleges.map(college => (
+                      <div className="registration-admin-college" key={college.name}>
+                        <span>{college.name}</span><strong>{college.count}</strong>
+                        <meter aria-label={college.name} min={0} max={topColleges[0].count} value={college.count} />
+                      </div>
+                    ))}
+                  </section>
+                  <section className="registration-admin-entry">
+                    <h3>Team capacity</h3>
+                    {!teams.length && <p>No teams registered yet.</p>}
+                    <ul className="registration-admin-team-list">
+                      {teams.map(team => <li key={team._id}>{team.teamName} <strong>{team.members.length}/4</strong></li>)}
+                    </ul>
+                  </section>
+                </div>
+              </>
+            ) : section === "analytics" ? (
+              <>
+                <h2>Registration analytics</h2>
+                {analyticsMessage && <p role="alert">{analyticsMessage}</p>}
+                {!analytics && !analyticsMessage && <p>Loading analytics…</p>}
+                {analytics && <div className="registration-admin-overview">
+                  <Breakdown title="Registrations by day" rows={analytics.registrationsByDay.map(day => ({ name: day.date, value: day.value }))} />
+                  <Breakdown title="Degree programmes" rows={analytics.degree} />
+                  <Breakdown title="Gender breakdown" rows={analytics.gender} />
+                  <Breakdown title="Top branches" rows={analytics.branches} />
+                </div>}
+              </>
+            ) : section === "participants" ? (
+              <>
+                <div className="registration-admin-controls">
+                  <div>
+                    <h2>Participants ({members.length})</h2>
+                    <p>{teams.length} registered teams</p>
+                  </div>
+                  <button type="button" onClick={() => void exportRows().catch(() => setMessage("Could not export registrations."))}
+                    disabled={busy || !visibleGroups.length}>Export Excel</button>
+                </div>
+                <label className="registration-admin-search">Find a participant or team
+                  <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name, team, email or college" />
+                </label>
+                {!visibleGroups.length && !busy && <p>No registrations found.</p>}
+                {visibleGroups.map(group => (
+                  <details className="registration-admin-entry" key={group._id}>
+                    <summary>{group.teamNameKey ? `${group.teamName} (${group.members.length} members)` : group.members[0]?.fullName}</summary>
+                    {group.members.map(member => (
+                      <article className="registration-admin-member" key={member._id}>
+                        <div>
+                          <strong>{member.fullName}</strong>
+                          <dl className="registration-admin-member-fields">
+                            {[
+                              ["Email", member.email], ["Phone", member.mobile], ["WhatsApp", member.whatsapp],
+                              ["College", member.college], ["Degree", member.degree], ["Branch", member.branch],
+                              ["Gender", member.gender], ["Registered", new Date(member.createdAt).toLocaleDateString()]
+                            ].filter(([, value]) => value).map(([label, value]) => (
+                              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+                            ))}
+                          </dl>
+                        </div>
+                        <button type="button" className="admin-danger" disabled={busy}
+                          onClick={() => remove({ participantId: member._id }, member.fullName)}>Delete participant</button>
+                      </article>
+                    ))}
+                    {group.teamNameKey && <button type="button" className="admin-danger" disabled={busy}
+                      onClick={() => remove({ teamNameKey: group.teamNameKey }, `team ${group.teamName}`)}>Delete team</button>}
+                  </details>
+                ))}
+              </>
+            ) : (
+              <>
+                <h2>Event registrations</h2>
+                <p><a href={`${MAIN_SITE}/admin`}>Manage events on the main site</a></p>
+                {!Object.keys(events).length && !busy && <p>No events found.</p>}
+                {Object.entries(events).map(([id, name]) => {
+                  const registered = members.filter(member => member.events.includes(id));
+                  return (
+                    <details className="registration-admin-entry" key={id}>
+                      <summary>{name} ({registered.length})</summary>
+                      {registered.map(member => (
+                        <p key={member._id}><strong>{member.fullName}</strong> · {member.email} · {member.mobile} · {member.college}</p>
+                      ))}
+                    </details>
+                  );
+                })}
+              </>
+            )}
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

@@ -1,17 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { connectDB } from "@/lib/db";
 import { registrationSchema } from "@/lib/validation";
 import { getAdmin } from "@/lib/auth";
-import { createParticipantAccount, BridgeError } from "@/lib/bridge";
+import { createParticipantAccount, BridgeError, getParticipants, deleteParticipant, Participant } from "@/lib/bridge";
 
 export const runtime = "nodejs";
-const teamKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
 export async function POST(req: NextRequest) {
   try {
     const parsed = registrationSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || "A few details look off. Please check the form and try again.", details: parsed.error.flatten() }, { status: 400 });
-    const { aadhaar, ...clean } = parsed.data;
+    const { aadhaarLast4, ...clean } = parsed.data;
     const email = clean.email.toLowerCase();
 
     // 1) Create the participant account on the main site (login ID, password, welcome email).
@@ -22,24 +20,11 @@ export async function POST(req: NextRequest) {
         name: clean.fullName, email, phone: clean.mobile, whatsapp: clean.whatsapp, gender: clean.gender,
         institute: clean.college, degree: clean.degree === "Other" && clean.otherDegree.trim() ? clean.otherDegree.trim() : clean.degree,
         branch: clean.branch, teamName: clean.participationType === "group" ? clean.teamName : "",
-        participationType: clean.participationType, aadhaar
+        participationType: clean.participationType, aadhaarLast4
       });
     } catch (error) {
       if (error instanceof BridgeError) return NextResponse.json({ error: error.message }, { status: error.status });
       throw error;
-    }
-
-    // 2) Keep the admin analytics record. Failure here must not block the participant, who already has an account.
-    try {
-      await connectDB();
-      const { default: ParticipantRegistration } = await import("@/models/ParticipantRegistration");
-      const key = clean.participationType === "group" && clean.teamName ? teamKey(clean.teamName) : "";
-      const duplicateFilter = key ? { teamNameKey: key, email } : { participationType: "individual", email };
-      if (!(await ParticipantRegistration.findOne(duplicateFilter).lean())) {
-        await ParticipantRegistration.create({ ...clean, email, teamName: key ? clean.teamName : "", teamNameKey: key, aadhaarLast4: aadhaar.slice(-4) });
-      }
-    } catch (error: any) {
-      if (error?.code !== 11000) console.error("Analytics record failed after account creation", error);
     }
 
     return NextResponse.json({ ok: true, loginId: account.registrationId, temporaryPassword: account.temporaryPassword, fee: account.fee, paymentToken: account.paymentToken }, { status: 201 });
@@ -56,25 +41,29 @@ export async function GET(req: NextRequest) {
   const admin = await getAdmin();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    await connectDB();
-    const { default: ParticipantRegistration } = await import("@/models/ParticipantRegistration");
-    const q = new URL(req.url).searchParams.get("q")?.trim();
-    const filter: Record<string, any> = {};
-    if (q) filter.$or = [
-      { teamName: { $regex: q, $options: "i" } }, { fullName: { $regex: q, $options: "i" } },
-      { email: { $regex: q, $options: "i" } }, { college: { $regex: q, $options: "i" } },
-      { degree: { $regex: q, $options: "i" } }, { branch: { $regex: q, $options: "i" } }
-    ];
-    const people = await ParticipantRegistration.find(filter).sort({ createdAt: -1 }).limit(10000).lean();
-    const grouped = new Map<string, any>();
-    for (const p of people as any[]) {
+    const { participants, events } = await getParticipants();
+    const q = req.nextUrl.searchParams.get("q")?.trim().toLowerCase();
+    const people = q ? participants.filter(p => [p.teamName, p.fullName, p.email, p.college, p.degree, p.branch]
+      .some(value => value?.toLowerCase().includes(q))) : participants;
+    const grouped = new Map<string, {
+      _id: string; teamName: string; teamNameKey?: string;
+      participationType: string; createdAt: string; members: Participant[];
+    }>();
+    for (const p of people) {
       const key = p.participationType === "group" && p.teamNameKey ? `group:${p.teamNameKey}` : `individual:${p._id}`;
-      if (!grouped.has(key)) grouped.set(key, { _id: key, teamName: p.participationType === "group" && p.teamName ? p.teamName : "Individual participation", teamNameKey: p.participationType === "group" ? p.teamNameKey : undefined, participationType: p.participationType || "group", createdAt: p.createdAt, members: [] });
-      const team = grouped.get(key);
+      let team = grouped.get(key);
+      if (!team) {
+        team = {
+          _id: key, teamName: p.teamName || (p.participationType === "group" ? "Unnamed group" : "Individual participation"),
+          teamNameKey: p.teamNameKey, participationType: p.teamNameKey ? p.participationType : "individual",
+          createdAt: p.createdAt, members: []
+        };
+        grouped.set(key, team);
+      }
       team.members.push(p);
       if (new Date(p.createdAt) < new Date(team.createdAt)) team.createdAt = p.createdAt;
     }
-    return NextResponse.json({ registrations: Array.from(grouped.values()) });
+    return NextResponse.json({ registrations: Array.from(grouped.values()), events });
   } catch (error) {
     console.error("Registration fetch failed", error);
     return NextResponse.json({ error: "Unable to load registrations" }, { status: 500 });
@@ -106,14 +95,21 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    await connectDB();
-    const { default: ParticipantRegistration } = await import("@/models/ParticipantRegistration");
-    const result = hasParticipantId
-      ? await ParticipantRegistration.deleteOne({ _id: body.participantId })
-      : await ParticipantRegistration.deleteMany({ participationType: "group", teamNameKey: body.teamNameKey });
-    if (!result.deletedCount) return NextResponse.json({ error: "Registration not found" }, { status: 404 });
-    return NextResponse.json({ ok: true, deletedCount: result.deletedCount });
+    if (hasParticipantId) {
+      await deleteParticipant(body.participantId as string);
+      return NextResponse.json({ ok: true, deletedCount: 1 });
+    }
+    const { participants } = await getParticipants();
+    const members = participants.filter(p => p.participationType === "group" && p.teamNameKey === body.teamNameKey);
+    if (!members.length) return NextResponse.json({ error: "Registration not found" }, { status: 404 });
+    const results = await Promise.allSettled(members.map(member => deleteParticipant(member._id)));
+    const deletedCount = results.filter(result => result.status === "fulfilled").length;
+    if (deletedCount !== members.length) {
+      return NextResponse.json({ error: `Deleted ${deletedCount} of ${members.length} participants. Retry to delete the remaining participants.` }, { status: 502 });
+    }
+    return NextResponse.json({ ok: true, deletedCount });
   } catch (error) {
+    if (error instanceof BridgeError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("Registration deletion failed", error);
     return NextResponse.json({ error: "Unable to delete registration" }, { status: 500 });
   }

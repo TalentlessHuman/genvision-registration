@@ -13,7 +13,6 @@ export async function createAdminToken(email: string) {
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(email)
     .setIssuedAt()
-    .setExpirationTime("12h")
     .sign(secret);
 }
 

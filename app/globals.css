@@ -101,3 +101,105 @@
 .secondary-btn:disabled{opacity:.55;cursor:wait}
 .pay-panel .privacy-note{max-width:520px;margin:18px auto 0}
 @media(max-width:700px){.pay-panel{padding:32px 18px}.cred-box{grid-template-columns:1fr}.pay-actions .primary-btn,.pay-actions .secondary-btn{width:100%}}
+
+.payment-details {
+  display: grid;
+  gap: 16px;
+  max-width: 520px;
+  margin: 18px auto 0;
+  text-align: left;
+}
+.payment-details label { display: grid; gap: 6px; }
+.payment-details select, .payment-details input {
+  width: 100%;
+  padding: 10px 12px;
+  background: #101621;
+  color: #f5f7fb;
+  border: 1px solid #566375;
+  border-radius: 6px;
+  font: inherit;
+}
+.payment-details small { color: #bac5d4; }
+
+.page-shell .top-label { display: inline; }
+
+body:has(.registration-admin) { background: #fff; }
+.registration-admin {
+  min-height: 100dvh;
+  padding: clamp(16px, 4vw, 44px);
+  background: #fff;
+  color: #182230;
+  color-scheme: light;
+}
+.registration-admin a { color: #234f97; }
+.registration-admin-header, .registration-admin-controls, .registration-admin-member {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.registration-admin-header { border-bottom: 1px solid #d8dee7; padding-bottom: 12px; }
+.registration-admin-header h1 { margin: 0; font-size: clamp(1.4rem, 4vw, 2rem); }
+.registration-admin-header > div, .registration-admin-nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.registration-admin-nav { margin: 20px 0; }
+.registration-admin button, .registration-admin input {
+  color: inherit;
+  background: #fff;
+  border: 1px solid #bcc6d2;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.registration-admin button[aria-pressed="true"] { background: #eef3fa; border-color: #355d99; }
+.registration-admin button:disabled { opacity: .55; }
+.registration-admin-login, .registration-admin-login label, .registration-admin-search { display: grid; gap: 8px; }
+.registration-admin-login, .registration-admin-search { max-width: 440px; margin: 18px 0; }
+.registration-admin-entry, .registration-admin-message { border: 1px solid #d8dee7; border-radius: 6px; padding: 12px; margin: 10px 0; }
+.registration-admin-entry summary { cursor: pointer; font-weight: 700; }
+.registration-admin-member { border-top: 1px solid #e5e9ef; margin-top: 10px; padding: 10px 0; }
+.registration-admin-member p { color: #465468; margin: 4px 0; overflow-wrap: anywhere; }
+.registration-admin .admin-danger { color: #9d2634; border-color: #e4b9bf; }
+
+.registration-admin { width: 100%; max-width: none; min-width: 0; overflow-wrap: anywhere; }
+.registration-admin-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid #d8dee7; }
+.registration-admin-nav { margin: 12px 0; }
+.registration-admin-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.registration-admin-stats > div { padding: 16px; border: 1px solid #d8dee7; border-radius: 8px; }
+.registration-admin-stats dt, .registration-admin-member-fields dt { color: #465468; font-size: .875rem; }
+.registration-admin-stats dd { margin: 6px 0 0; font-size: 1.75rem; font-weight: 750; }
+.registration-admin-overview { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.registration-admin-overview > section { min-width: 0; padding: 16px; }
+.registration-admin-overview h3 { margin-top: 0; }
+.registration-admin-college { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; margin-bottom: 10px; }
+.registration-admin-college meter { grid-column: 1/-1; width: 100%; accent-color: #234f97; }
+.registration-admin-team-list { padding-left: 18px; }
+.registration-admin-team-list strong { margin-left: 8px; }
+.registration-admin-member-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 8px 0; }
+.registration-admin-member-fields dd { margin: 0; }
+@media (max-width: 680px) {
+  .registration-admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .registration-admin-overview { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+
+body:has(.page-shell) { background: #f4f7f6; color: #172623; }
+.page-shell { --lime: #126451; --line: #d1dfda; --muted: #4c625b; width: min(100%, 1120px); padding-inline: clamp(12px, 4vw, 40px); overflow-wrap: anywhere; }
+.page-shell .topbar { gap: 12px; min-height: 64px; height: auto; padding-block: 12px; flex-wrap: wrap; }
+.page-shell .brand, .page-shell .hero p, .page-shell .option-copy small { color: #263e37; }
+.page-shell .brand { font-size: clamp(16px, 3vw, 23px); }
+.page-shell .hero { padding-block: clamp(26px, 6vw, 68px) clamp(18px, 3vw, 32px); }
+.page-shell .hero h1 { font-size: clamp(2rem, 6vw, 4rem); letter-spacing: -.045em; margin: 0 0 12px; }
+.page-shell :is(.registration-form,.pay-panel,.success-panel,.cred-box,.participation-option) { color: #172623; background: #fff; border: 1px solid var(--line); box-shadow: none; min-width: 0; }
+.page-shell :is(.form-grid,.participation-options) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.page-shell :is(.form-grid,.team-label,.payment-details) :is(input,select) { min-width: 0; width: 100%; color: #172623; background: #fff; border-color: #9caea7; font-size: 16px; }
+.page-shell :is(.form-grid label,.team-label,.form-section .section-head p,.pay-lead,.cred-box p,.cred-box small,.field-hint,.payment-details small,.privacy-note,.consent) { color: #41574f; }
+.page-shell .participation-option.active { background: #e6f3ee; border-color: #126451; color: #172623; }
+.page-shell .primary-btn { background: #126451; color: #fff; min-height: 44px; }
+.page-shell .secondary-btn { color: #172623; border-color: #9caea7; }
+.page-shell .success-icon { color: #fff; }
+.page-shell :is(.registration-form,.pay-panel) { padding: clamp(14px, 3vw, 30px); }
+.registration-admin :is(input,button) { min-height: 44px; }
+@media(max-width: 560px) {
+  .page-shell :is(.form-grid,.participation-options), .registration-admin-member-fields { grid-template-columns: minmax(0,1fr); }
+  .page-shell .section-head { flex-direction: column; }
+  .page-shell .topbar .top-label { margin-left: auto; }
+}

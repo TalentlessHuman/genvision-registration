@@ -7,7 +7,12 @@ declare global { interface Window { Razorpay?: any } }
 export type Account = { loginId: string; temporaryPassword: string; fee: number; paymentToken: string };
 type Props = { account: Account; name: string; email: string; mobile: string };
 
-const goHome = () => window.location.assign(`${MAIN_SITE}/`);
+function goHome() {
+  const dashboard = new URL(`${MAIN_SITE}/participant`);
+  const eventId = new URLSearchParams(window.location.search).get("event");
+  if (eventId) dashboard.searchParams.set("event", eventId);
+  window.location.assign(dashboard);
+}
 
 function loadCheckout() {
   if (window.Razorpay) return Promise.resolve();
@@ -22,8 +27,8 @@ function loadCheckout() {
 
 export default function PaymentStep({ account, name, email, mobile }: Props) {
   const [fee, setFee] = useState<number>(account.fee);
-  const [accommodation, setAccommodation] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [detailsComplete, setDetailsComplete] = useState(false);
+  const [accommodationRequested, setAccommodationRequested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [paid, setPaid] = useState(false);
@@ -33,10 +38,35 @@ export default function PaymentStep({ account, name, email, mobile }: Props) {
     fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); }).catch(() => {});
   }, []);
 
+  const saveDetails = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const file = form.get("collegeId");
+    if (!(file instanceof File) || file.size > 2 * 1024 * 1024) {
+      setMessage("College ID Card must be 2 MB or smaller.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`${MAIN_PORTAL_API}/payment/details`, {
+        method: "POST", headers: { Authorization: auth.Authorization }, body: form
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Could not save payment details.");
+      setAccommodationRequested(form.get("accommodationRequested") === "yes");
+      setDetailsComplete(true);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save payment details.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const pay = async () => {
     setBusy(true); setMessage("");
     try {
-      const res = await fetch(`${MAIN_PORTAL_API}/payment/order`, { method: "POST", headers: auth, body: JSON.stringify({ accommodationRequested: accommodation, accommodationConsent: consent }) });
+      const res = await fetch(`${MAIN_PORTAL_API}/payment/order`, { method: "POST", headers: auth, body: "{}" });
       const order = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(order.message || "We couldn't start the payment. Please try again, or pay later from your dashboard.");
       await loadCheckout();
@@ -75,15 +105,27 @@ export default function PaymentStep({ account, name, email, mobile }: Props) {
     <div className="cred-box">
       <div><small>Your login ID</small><strong>{account.loginId}</strong></div>
       <div><small>Temporary password</small><strong>{account.temporaryPassword}</strong></div>
-      <p>We've also emailed these to {email}. Keep them safe, you'll use them to log in on the Genvision site.</p>
+      <p>Save these credentials now. A welcome email has been queued for {email}.</p>
     </div>
-    <label className="consent pay-check"><input type="checkbox" checked={accommodation} onChange={e => setAccommodation(e.target.checked)} /><span>I'd like accommodation (subject to availability and admin allotment).</span></label>
-    <label className="consent pay-check"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>I understand accommodation is subject to availability and no refund is provided if accommodation is unavailable.</span></label>
-    {message && <div className="error-message">{message}</div>}
-    <div className="pay-actions">
-      <button className="primary-btn" disabled={busy || !consent} onClick={pay}>{busy ? "Please wait…" : `Pay ₹${fee} now`} <span>↗</span></button>
+    {message && <div className="error-message" role="alert">{message}</div>}
+    {detailsComplete && accommodationRequested && <p>Accommodation pending — registration payment not completed.</p>}
+    {!detailsComplete ? (
+      <form className="payment-details" onSubmit={saveDetails}>
+        <label>I'd like accommodation (subject to availability).
+          <select name="accommodationRequested" required>
+            <option value="">Select Yes or No</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+        </label>
+        <label>College ID Card
+          <input name="collegeId" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required />
+          <small>PDF, JPG, PNG or WebP, up to 2 MB.</small>
+        </label>
+        <button className="primary-btn" disabled={busy}>Continue to payment</button>
+      </form>
+    ) : <div className="pay-actions">
+      <button className="primary-btn" disabled={busy} onClick={pay}>{busy ? "Please wait…" : `Pay ₹${fee} now`} <span>↗</span></button>
       <button className="secondary-btn" disabled={busy} onClick={goHome}>Pay later</button>
-    </div>
-    <p className="privacy-note">Payments are processed securely by Razorpay. Choosing "Pay later" takes you to the Genvision site, where you can log in and pay whenever you're ready.</p>
+    </div>}
+    {detailsComplete && <p className="privacy-note">Payments are processed securely by Razorpay. Choosing "Pay later" takes you to the Genvision site, where you can log in and pay whenever you're ready.</p>}
   </section>;
 }

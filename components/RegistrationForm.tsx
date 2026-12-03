@@ -2,8 +2,8 @@
 import { useState } from "react";
 import PaymentStep, { type Account } from "./PaymentStep";
 
-type Participant = { aadhaar:string; fullName:string; email:string; mobile:string; whatsapp:string; gender:string; college:string; degree:string; otherDegree:string; branch:string };
-const blank = (): Participant => ({ aadhaar:"", fullName:"", email:"", mobile:"", whatsapp:"", gender:"", college:"", degree:"", otherDegree:"", branch:"" });
+type Participant = { aadhaarLast4:string; fullName:string; email:string; mobile:string; whatsapp:string; gender:string; college:string; degree:string; otherDegree:string; branch:string };
+const blank = (): Participant => ({ aadhaarLast4:"", fullName:"", email:"", mobile:"", whatsapp:"", gender:"", college:"", degree:"", otherDegree:"", branch:"" });
 const degrees = ["B.Sc.","B.Tech","M.Sc","M.Tech","PhD","Post Doc","Class 11","Class 12","Other"];
 
 export default function RegistrationForm() {
@@ -27,7 +27,7 @@ export default function RegistrationForm() {
   if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile}/>;
   return <form className="registration-form" onSubmit={submit}>
     <section className="form-section participation-section">
-      <div className="section-head"><div><span className="step">Step 1</span><h2>First, how are you joining us?</h2><p>Going solo or with a team? Either works. Just pick what fits.</p></div><span className="required-note">Everything is required unless it says optional</span></div>
+      <div className="section-head"><div><span className="step">Step 1</span><h2>First, how are you joining us?</h2><p>Going solo or with a team? Either works. Just pick what fits.</p></div><span className="required-note">All fields shown are required</span></div>
       <div className="participation-options">
         <button type="button" className={`participation-option ${participationType==="individual"?"active":""}`} onClick={()=>{setParticipationType("individual");setTeamName("");}}>
           <span className="option-icon">01</span><span className="option-copy"><strong>Just me</strong><small>I'm taking part on my own.</small></span><span className="option-radio">{participationType==="individual"?"✓":""}</span>
@@ -41,20 +41,20 @@ export default function RegistrationForm() {
       <div className="section-head"><div><span className="step">Step 2</span><h2>Tell us a bit about you</h2><p>We'll use these details to get in touch about the event. Teammates each fill in their own form.</p></div></div>
       <div className="form-grid">
         <label>Your full name<input required autoComplete="name" value={person.fullName} onChange={e=>update("fullName",e.target.value)} placeholder="Same as per student ID"/></label>
-        <label>Email address<input required type="email" autoComplete="email" value={person.email} onChange={e=>update("email",e.target.value)} placeholder="name@example.com"/></label>
+        <label>Gmail address<input required type="email" pattern="[^@]+@[Gg][Mm][Aa][Ii][Ll][.][Cc][Oo][Mm]" title="Enter an address ending in @gmail.com" autoComplete="email" value={person.email} onChange={e=>update("email",e.target.value)} placeholder="name@gmail.com"/></label>
         <label>Mobile number<input required type="tel" autoComplete="tel" value={person.mobile} onChange={e=>update("mobile",e.target.value)} placeholder="Mobile number"/></label>
         <label>WhatsApp number<input required type="tel" value={person.whatsapp} onChange={e=>update("whatsapp",e.target.value)} placeholder="WhatsApp number"/></label>
         <label>Gender<select required value={person.gender} onChange={e=>update("gender",e.target.value)}><option value="">Choose one</option>{["Male","Female","Other","Prefer not to say"].map(x=><option key={x}>{x}</option>)}</select></label>
         <label className="wide">Your college or school<input required value={person.college} onChange={e=>update("college",e.target.value)} placeholder="Full name, as printed on your student ID"/></label>
         <label>What are you studying?<select required value={person.degree} onChange={e=>update("degree",e.target.value)}><option value="">Choose your degree or class</option>{degrees.map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Branch or specialization<input required value={person.branch} onChange={e=>update("branch",e.target.value)} placeholder="e.g. Computer Science, Biomedical, Commerce"/></label>
-        <label>Aadhaar card number<input required inputMode="numeric" autoComplete="off" maxLength={14} value={person.aadhaar} onChange={e=>update("aadhaar",e.target.value.replace(/\D/g,"").slice(0,12).replace(/(\d{4})(?=\d)/g,"$1 "))} placeholder="12-digit Aadhaar number"/><small className="field-hint">We use this to create your login ID and keep only the last 4 digits.</small></label>
+        <label>Last 4 digits of Aadhaar card<input required inputMode="numeric" autoComplete="off" pattern="[0-9]{4}" maxLength={4} value={person.aadhaarLast4} onChange={e=>update("aadhaarLast4",e.target.value.replace(/\D/g,"").slice(0,4))} placeholder="e.g. 0123"/><small className="field-hint">Used to create your login ID.</small></label>
         {person.degree==="Other" && <label className="wide">Which degree or class is that?<input required value={person.otherDegree} onChange={e=>update("otherDegree",e.target.value)} placeholder="Tell us in your own words"/></label>}
       </div>
     </section>
     {participationType==="group"&&<section className="form-section team-section">
-      <div className="section-head"><div><span className="step">Step 3</span><h2>What's your team called? <span className="optional-tag">Optional</span></h2><p>Agree on one name with your teammates and use it on everyone's form. We'll match them up for you. Capital letters and extra spaces don't matter. Haven't picked a name yet? Just leave it blank.</p></div></div>
-      <label className="team-label">Team name<input maxLength={100} value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="e.g. The Innovators"/><small>No pressure. You can skip this for now.</small></label>
+      <div className="section-head"><div><span className="step">Step 3</span><h2>What's your team called?</h2><p>Use the same team name on each member’s form. A team can have up to 4 members.</p></div></div>
+      <label className="team-label">Team name<input required maxLength={100} value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="e.g. The Innovators"/></label>
     </section>}
     <div className="form-end">
       <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} required/><span>I confirm that these details are correct, and I'm happy for Genvision to use them to manage my registration and run the event.</span></label>

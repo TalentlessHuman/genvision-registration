@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
 import { getAdmin } from "@/lib/auth";
-import { connectDB } from "@/lib/db";
+import { getParticipants } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 export async function GET() {
   const admin = await getAdmin();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    await connectDB();
-    const { default: ParticipantRegistration } = await import("@/models/ParticipantRegistration");
-    const members: any[] = await ParticipantRegistration.find().lean();
+    const { participants: members } = await getParticipants();
     const count = (key: string) => Object.entries(members.reduce((a: Record<string, number>, m: any) => { const v = String(m[key] || "Not specified"); a[v] = (a[v] || 0) + 1; return a; }, {} as Record<string, number>)).map(([name, value]) => ({ name, value: Number(value) })).sort((a,b) => b.value-a.value);
     const uniqueTeams = new Set(members.filter(m => m.participationType === "group" && m.teamNameKey).map(m => m.teamNameKey));
     const byDay = Object.entries(members.reduce((a: Record<string, number>, m: any) => { const d = new Date(m.createdAt).toISOString().slice(0,10); a[d] = (a[d] || 0) + 1; return a; }, {} as Record<string, number>)).sort(([a],[b]) => a.localeCompare(b)).map(([date,value]) => ({ date, value: Number(value) }));

@@ -9,7 +9,7 @@ export class BridgeError extends Error {
 export type NewAccount = {
   name: string; email: string; phone: string; whatsapp: string; gender: string;
   institute: string; degree: string; branch: string; teamName: string;
-  participationType: "individual" | "group"; aadhaar: string;
+  participationType: "individual" | "group"; aadhaarLast4: string;
 };
 export type CreatedAccount = {
   registrationId: string; temporaryPassword: string; fee: number; paymentToken: string;
@@ -44,4 +44,32 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
     throw new BridgeError(safe && data.message ? data.message : "Something went wrong on our end and your registration didn't go through. Please try again in a moment.", safe ? res.status : 502);
   }
   return data as CreatedAccount;
+}
+
+export type Participant = {
+  _id: string; fullName: string; email: string; mobile: string; whatsapp?: string;
+  gender?: string; college: string; degree?: string; branch?: string;
+  teamName?: string; teamNameKey?: string; participationType: string; createdAt: string; events: string[];
+};
+
+async function participantRequest(path = "", method = "GET") {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  const response = await fetch(`${MAIN_PORTAL_API}/external/participants${path}`, {
+    method, headers: { "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
+  });
+  if (!response.ok) {
+    const status = response.status === 404 ? 404 : 502;
+    throw new BridgeError(status === 404 ? "Participant not found." : "The participant service is unavailable.", status);
+  }
+  return response;
+}
+
+export async function getParticipants(): Promise<{ participants: Participant[]; events: Record<string, string> }> {
+  const response = await participantRequest();
+  return response.json();
+}
+
+export async function deleteParticipant(id: string) {
+  await participantRequest(`/${encodeURIComponent(id)}`, "DELETE");
 }

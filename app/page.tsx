@@ -1,6 +1,7 @@
 "use client";
 import { useRef } from "react";
 import RegistrationForm from "@/components/RegistrationForm";
+import { MAIN_SITE } from "@/lib/site";
 
 export default function Home() {
   const logoClicks = useRef({ count: 0, firstClickAt: 0 });
@@ -29,9 +30,12 @@ export default function Home() {
         </button>
         <span>Genvision <b></b></span>
       </div>
-      <span className="top-label">Registration</span>
+      <a className="top-label" href={`${MAIN_SITE}/participant`}>Participant dashboard</a>
     </header>
-    <section className="hero"><div className="eyebrow"><span className="pulse"/> Registrations are open</div><h1>Let's get you<br/><em>on the list.</em></h1><p>It takes about two minutes. Everyone fills in their own form, so if you're coming with a team, just use the same team name as your friends and we'll take care of grouping you together.</p></section>
+    <section className="hero">
+      <h1>Register for Genvision 2027</h1>
+      <p>Register on your own or in a team of up to four. Each teammate fills out this form using the same team name.</p>
+    </section>
     <RegistrationForm/>
     <footer className="footer"><span> </span><span> </span></footer>
   </main>;

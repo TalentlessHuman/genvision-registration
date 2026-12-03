@@ -5,8 +5,8 @@ export const registrationSchema = z.object({
   participationType: z.enum(["individual", "group"]),
   teamName: z.string().trim().max(100, "Team names can be up to 100 characters.").optional().default(""),
   fullName: z.string().trim().min(2, "Please enter your full name.").max(120, "That name is a bit too long."),
-  email: z.string().trim().email("That email address doesn't look right. Please double-check it.").max(180, "That email address is too long."),
-  aadhaar: z.string().trim().transform(v => v.replace(/[\s-]/g, "")).refine(v => /^\d{12}$/.test(v), "Aadhaar numbers have 12 digits. Please double-check yours."),
+  email: z.string().trim().email("That email address doesn't look right. Please double-check it.").max(180, "That email address is too long.").regex(/^[^@]+@gmail[.]com$/i, "Enter an email address ending in @gmail.com."),
+  aadhaarLast4: z.string().regex(/^[0-9]{4}$/, "Enter the last four digits of your Aadhaar card."),
   mobile: phone,
   whatsapp: phone,
   gender: z.enum(["Male", "Female", "Non-binary", "Other", "Prefer not to say"]),
@@ -16,6 +16,9 @@ export const registrationSchema = z.object({
   branch: z.string().trim().min(1, "Please tell us your branch or specialization.").max(140, "That is too long. A shorter version will do."),
   consent: z.literal(true)
 }).superRefine((data, ctx) => {
+  if (data.participationType === "group" && !data.teamName) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["teamName"], message: "Enter a team name or register individually." });
+  }
   if (data.participationType === "individual" && data.teamName) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["teamName"], message: "Team names are only for team registrations." });
   }
