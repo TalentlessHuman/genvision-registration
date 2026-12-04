@@ -228,6 +228,11 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #fff3e0; color: #8a4b00; white-space: nowrap; }
 .ra-badge.ok { background: #e5f5ec; color: #146c3f; }
 .ra-badge.muted { background: #eef1f5; color: #465468; }
+.paused-note { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: #fff3e0; color: #6b3d00; line-height: 1.5; }
+.ra-payments { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.ra-payments .ra-grow { flex: 1 1 280px; display: grid; gap: 4px; font-size: .85rem; color: #465468; }
+.ra-payments input { padding: 7px 9px; border: 1px solid #c9d2de; border-radius: 8px; font: inherit; }
+.ra-payments .ra-state { flex-basis: 100%; margin: 0; }
 .ra-capacity { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 12px 0 4px; }
 .ra-capacity label { display: grid; gap: 4px; font-size: .85rem; color: #465468; }
 .ra-capacity input { width: 110px; padding: 7px 9px; border: 1px solid #c9d2de; border-radius: 8px; font: inherit; }
