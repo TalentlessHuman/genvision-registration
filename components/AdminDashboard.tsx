@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, EmailJob } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean };
@@ -12,7 +12,7 @@ type Analytics = {
   branches: { name: string; value: number }[];
   registrationsByDay: { date: string; value: number }[];
 };
-type Section = "overview" | "participants" | "accommodation" | "events" | "analytics";
+type Section = "overview" | "participants" | "accommodation" | "email" | "events" | "analytics";
 type Capacity = AccommodationCapacity | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
@@ -55,6 +55,15 @@ export default function AdminDashboard() {
   const [capDraft, setCapDraft] = useState<{ male: string; female: string } | null>(null);
   const [payments, setPaymentsState] = useState<PaymentsState | null>(null);
   const [pauseNote, setPauseNote] = useState<string | null>(null);
+  // Email centre
+  const [mailEvents, setMailEvents] = useState<string[]>([]);
+  const [mailNoEvents, setMailNoEvents] = useState(false);
+  const [mailAcc, setMailAcc] = useState<"all" | "requested" | AccommodationStatus>("all");
+  const [mailPay, setMailPay] = useState<"all" | "paid" | "unpaid">("all");
+  const [mailGender, setMailGender] = useState("all");
+  const [mailSubject, setMailSubject] = useState("");
+  const [mailBody, setMailBody] = useState("");
+  const [mailJob, setMailJob] = useState<EmailJob | null>(null);
   const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsMessage, setAnalyticsMessage] = useState("");
@@ -210,6 +219,43 @@ export default function AdminDashboard() {
     }
   }
 
+  async function sendEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const subject = mailSubject.trim(), body = mailBody.trim();
+    if (!recipients.length || !subject || !body) return;
+    if (!window.confirm(`Send "${subject}" to ${recipients.length} ${recipients.length === 1 ? "participant" : "participants"}? Each person gets their own copy. This can't be undone.`)) return;
+    setSaving("email");
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/email", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: recipients.map(p => p._id), subject, message: body })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not send the email."); return; }
+      setMailJob(result.job);
+    } catch {
+      setMessage("Could not reach the server. Check the job status before sending again.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!mailJob || mailJob.status !== "sending") return;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/registrations/email?job=${encodeURIComponent(mailJob.id)}`);
+        const result = await response.json().catch(() => ({}));
+        if (response.ok) {
+          setMailJob(result.job);
+          if (result.job.status !== "sending") { setMailSubject(""); setMailBody(""); }
+        } else setMailJob({ ...mailJob, status: "failed" });
+      } catch { /* try again on the next tick */ setMailJob({ ...mailJob }); }
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [mailJob]);
+
   async function saveCapacity(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!capDraft) return;
@@ -283,6 +329,19 @@ export default function AdminDashboard() {
       });
   }, [roomSeekers, accFilter, accQuery]);
 
+  const genders = useMemo(() => Array.from(new Set(participants.map(p => p.gender?.trim()).filter(Boolean) as string[])).sort(), [participants]);
+  const recipients = useMemo(() => participants.filter(p => {
+    const ev = p.events || [];
+    if (mailEvents.length || mailNoEvents) {
+      const inEvent = mailEvents.some(id => ev.includes(id));
+      if (!(inEvent || (mailNoEvents && !ev.length))) return false;
+    }
+    if (mailAcc === "requested" ? !wantsRoom(p) : mailAcc !== "all" && accStatus(p) !== mailAcc) return false;
+    if (mailPay !== "all" && (mailPay === "paid") !== paid(p)) return false;
+    if (mailGender !== "all" && p.gender?.trim() !== mailGender) return false;
+    return !!p.email;
+  }).sort((a, b) => a.fullName.localeCompare(b.fullName)), [participants, mailEvents, mailNoEvents, mailAcc, mailPay, mailGender]);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = participants.filter(p =>
@@ -338,7 +397,7 @@ export default function AdminDashboard() {
     return r.min > 1 ? `Teams of ${smallest === r.max ? r.max : `${smallest}–${r.max}`} · solo entries to pair` : `Individual or teams up to ${r.max}`;
   };
 
-  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["events", "Events"], ["analytics", "Analytics"]];
+  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["events", "Events"], ["analytics", "Analytics"]];
 
   return (
     <main className="registration-admin">
@@ -525,6 +584,58 @@ export default function AdminDashboard() {
                     })}</tbody>
                   </table></div>
                 )}
+              </>
+            )}
+
+            {section === "email" && (
+              <>
+                <section className="registration-admin-entry">
+                  <h3>1. Choose recipients</h3>
+                  <fieldset className="ra-mail-events">
+                    <legend>Events <span className="ra-muted">(tick none for everyone; ticking several includes anyone in any of them)</span></legend>
+                    {eventIds.map(id => (
+                      <label key={id}><input type="checkbox" checked={mailEvents.includes(id)}
+                        onChange={e => setMailEvents(list => e.target.checked ? [...list, id] : list.filter(x => x !== id))} /> {events[id]}</label>
+                    ))}
+                    <label><input type="checkbox" checked={mailNoEvents} onChange={e => setMailNoEvents(e.target.checked)} /> Not registered for any event yet</label>
+                  </fieldset>
+                  <div className="ra-filters">
+                    <label>Accommodation<select value={mailAcc} onChange={e => setMailAcc(e.target.value as typeof mailAcc)}>
+                      <option value="all">Anyone</option><option value="requested">Requested accommodation</option><option value="pending">Pending</option>
+                      <option value="allotted">Allotted</option><option value="cancelled">Cancelled (full)</option><option value="not_requested">Did not request</option>
+                    </select></label>
+                    <label>Payment<select value={mailPay} onChange={e => setMailPay(e.target.value as typeof mailPay)}>
+                      <option value="all">Anyone</option><option value="paid">Paid</option><option value="unpaid">Not paid</option>
+                    </select></label>
+                    <label>Gender<select value={mailGender} onChange={e => setMailGender(e.target.value)}>
+                      <option value="all">Anyone</option>{genders.map(g => <option key={g}>{g}</option>)}
+                    </select></label>
+                    <button type="button" onClick={() => { setMailEvents([]); setMailNoEvents(false); setMailAcc("all"); setMailPay("all"); setMailGender("all"); }}>Clear filters</button>
+                  </div>
+                  <details className="ra-mail-list">
+                    <summary><strong>{recipients.length}</strong> {recipients.length === 1 ? "recipient" : "recipients"} — show list</summary>
+                    {recipients.length ? <ul>{recipients.map(p => <li key={p._id}>{p.fullName} <span className="ra-muted">{p.email}</span></li>)}</ul>
+                      : <p className="ra-muted">Nobody matches these filters.</p>}
+                  </details>
+                </section>
+
+                <form className="registration-admin-entry ra-mail-compose" onSubmit={sendEmail}>
+                  <h3>2. Write the email</h3>
+                  <label>Subject<input value={mailSubject} maxLength={200} required onChange={e => setMailSubject(e.target.value)} placeholder="e.g. Hostel check-in details" /></label>
+                  <label>Message<textarea value={mailBody} maxLength={10000} required rows={9} onChange={e => setMailBody(e.target.value)}
+                    placeholder={"Write your message here. Leave a blank line between paragraphs."} /></label>
+                  <p className="ra-muted">Each email starts with "Dear &lt;name&gt;," and ends with "Genvision 2027 Team". Links are sent as plain text.</p>
+                  <div className="ra-mail-actions">
+                    <button type="submit" className="ra-send" disabled={!recipients.length || !mailSubject.trim() || !mailBody.trim() || saving === "email" || mailJob?.status === "sending"}>
+                      {saving === "email" ? "Starting…" : `Send to ${recipients.length} ${recipients.length === 1 ? "person" : "people"}`}</button>
+                  </div>
+                  {mailJob && <div className="ra-mail-job" role="status">
+                    <strong>{mailJob.status === "sending" ? "Sending…" : mailJob.status === "done" ? "Finished" : "Stopped"}</strong>{" "}
+                    &ldquo;{mailJob.subject}&rdquo;: {mailJob.sent} of {mailJob.total} sent{mailJob.failed ? `, ${mailJob.failed} failed` : ""}.
+                    <meter min={0} max={mailJob.total} value={mailJob.sent + mailJob.failed} aria-label="Sending progress" />
+                    {mailJob.failedEmails.length > 0 && <p className="ra-muted">Not delivered: {mailJob.failedEmails.join(", ")}</p>}
+                  </div>}
+                </form>
               </>
             )}
 
