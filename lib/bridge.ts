@@ -46,11 +46,16 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
   return data as CreatedAccount;
 }
 
+export type AccommodationStatus = "not_requested" | "pending" | "allotted" | "cancelled";
+export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string };
+
 export type Participant = {
   _id: string; fullName: string; email: string; mobile: string; whatsapp?: string;
   gender?: string; college: string; degree?: string; branch?: string;
   teamName?: string; teamNameKey?: string; participationType: string; createdAt: string; events: string[];
   registrationId?: string; paymentStatus?: string;
+  accommodation?: Accommodation;
+  collegeId?: { type: string } | null;
   eventTeams?: { eventId: string; teamName: string; teamKey?: string; teamSize?: number; role?: string; status?: string }[];
 };
 
@@ -70,6 +75,7 @@ async function participantRequest(path = "", method = "GET") {
 export async function getParticipants(): Promise<{
   participants: Participant[]; events: Record<string, string>;
   eventRules?: Record<string, { min: number; max: number; active?: boolean }>;
+  accommodationCapacity?: { cap: number; reserved: number };
 }> {
   const response = await participantRequest();
   return response.json();
@@ -77,4 +83,42 @@ export async function getParticipants(): Promise<{
 
 export async function deleteParticipant(id: string) {
   await participantRequest(`/${encodeURIComponent(id)}`, "DELETE");
+}
+
+// Updates a participant's accommodation on the main site, which enforces the rules
+// (payment confirmed, no school students, capacity limits) and returns a readable reason.
+export async function updateAccommodation(id: string, status: "pending" | "allotted" | "cancelled", location: string): Promise<Accommodation> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/participants/${encodeURIComponent(id)}/accommodation`, {
+      method: "PATCH", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify({ status, location }), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 403, 404, 409].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not update accommodation.", safe ? response.status : 502);
+  }
+  return data.accommodation;
+}
+
+// Streams a participant's College ID Card from the main site's private storage.
+export async function fetchCollegeId(id: string): Promise<Response> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/participants/${encodeURIComponent(id)}/college-id?inline=1`, {
+      headers: { "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  if (!response.ok) throw new BridgeError(response.status === 404 ? "No College ID Card uploaded yet." : "Could not load the College ID Card.", response.status === 404 ? 404 : 502);
+  return response;
 }
