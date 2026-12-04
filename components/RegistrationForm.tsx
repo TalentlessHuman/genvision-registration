@@ -28,7 +28,7 @@ export default function RegistrationForm() {
       <div className="section-head"><div><h2>Tell us a bit about you</h2><p>We'll use these details to get in touch about the event. Everyone signs up individually; you can join events as a team later from your dashboard.</p></div><span className="required-note">All fields shown are required</span></div>
       <div className="form-grid">
         <label>Your full name<input required autoComplete="name" value={person.fullName} onChange={e=>update("fullName",e.target.value)} placeholder="Same as per student ID"/></label>
-        <label>Gmail address<input required type="email" pattern="[^@]+@[Gg][Mm][Aa][Ii][Ll][.][Cc][Oo][Mm]" title="Enter an address ending in @gmail.com" autoComplete="email" value={person.email} onChange={e=>update("email",e.target.value)} placeholder="name@gmail.com"/></label>
+        <label>Email address<input required type="email" autoComplete="email" value={person.email} onChange={e=>update("email",e.target.value)} placeholder="you@example.com"/></label>
         <label>Mobile number<input required type="tel" autoComplete="tel" value={person.mobile} onChange={e=>update("mobile",e.target.value)} placeholder="Mobile number"/></label>
         <label>WhatsApp number<input required type="tel" value={person.whatsapp} onChange={e=>update("whatsapp",e.target.value)} placeholder="WhatsApp number"/></label>
         <label>Gender<select required value={person.gender} onChange={e=>update("gender",e.target.value)}><option value="">Choose one</option>{["Male","Female","Other","Prefer not to say"].map(x=><option key={x}>{x}</option>)}</select></label>
