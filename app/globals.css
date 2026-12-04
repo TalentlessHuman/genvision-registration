@@ -245,5 +245,9 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-team ul { margin: 0; padding-left: 18px; }
 .ra-team li { margin: 3px 0; }
 .ra-solo { background: #fffaf2; }
+.ra-event-table tr.ra-group-start td { border-top: 2px solid #d8dee7; }
+.registration-admin .ra-event-table td.ra-group { background: #f7f9fc; min-width: 150px; }
+.ra-event-table td.ra-group strong { display: block; margin-bottom: 4px; }
+.registration-admin .ra-event-table td.ra-group.ra-solo { background: #fffaf2; }
 @media (max-width: 900px) { .registration-admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
