@@ -50,6 +50,8 @@ export type Participant = {
   _id: string; fullName: string; email: string; mobile: string; whatsapp?: string;
   gender?: string; college: string; degree?: string; branch?: string;
   teamName?: string; teamNameKey?: string; participationType: string; createdAt: string; events: string[];
+  registrationId?: string; paymentStatus?: string;
+  eventTeams?: { eventId: string; teamName: string; teamKey?: string; teamSize?: number; role?: string; status?: string }[];
 };
 
 async function participantRequest(path = "", method = "GET") {
@@ -65,7 +67,10 @@ async function participantRequest(path = "", method = "GET") {
   return response;
 }
 
-export async function getParticipants(): Promise<{ participants: Participant[]; events: Record<string, string> }> {
+export async function getParticipants(): Promise<{
+  participants: Participant[]; events: Record<string, string>;
+  eventRules?: Record<string, { min: number; max: number; active?: boolean }>;
+}> {
   const response = await participantRequest();
   return response.json();
 }
