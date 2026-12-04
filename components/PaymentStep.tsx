@@ -11,10 +11,13 @@ type Props = { account: Account; name: string; email: string; mobile: string; de
 export const isSchoolStudent = (degree?: string) => /^(class|std\.?|grade)?\s*1[12](th)?$/i.test(String(degree || "").trim());
 export const schoolAccommodationMessage = "Accommodation is not available for Class 11 and Class 12 students.";
 
-function goHome() {
+// Opens the participant dashboard on the main site, already logged in. The session token goes in the
+// URL fragment (never sent to a server), and the dashboard removes it from the address bar on arrival.
+function goHome(session?: string, paid = false) {
   const dashboard = new URL(`${MAIN_SITE}/participant`);
   const eventId = new URLSearchParams(window.location.search).get("event");
   if (eventId) dashboard.searchParams.set("event", eventId);
+  if (session) dashboard.hash = new URLSearchParams({ gv_session: session, ...(paid && { paid: "1" }) }).toString();
   window.location.assign(dashboard);
 }
 
@@ -86,7 +89,7 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
             const verified = await v.json().catch(() => ({}));
             if (!v.ok) throw new Error(verified.message || "Payment went through but we couldn't confirm it yet. Please check your dashboard shortly or contact the event team.");
             setPaid(true);
-            setTimeout(goHome, 2500);
+            setTimeout(() => goHome(account.paymentToken, true), 2500);
           } catch (err: any) {
             setMessage(err.message); setBusy(false);
           }
@@ -100,7 +103,7 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
     }
   };
 
-  if (paid) return <section className="success-panel"><div className="success-icon">✓</div><div className="eyebrow">Payment received</div><h2>Thank <em>you!</em></h2><p>Your payment is confirmed. Taking you back to the Genvision site now. You can log in any time with your login ID to see your receipt.</p><button className="primary-btn" onClick={goHome}>Go to the Genvision site <span>↗</span></button></section>;
+  if (paid) return <section className="success-panel"><div className="success-icon">✓</div><div className="eyebrow">Payment received</div><h2>Thank <em>you!</em></h2><p>Your payment is confirmed. Taking you to your dashboard to register for events. You can log in any time with your login ID to see your receipt.</p><button className="primary-btn" onClick={() => goHome(account.paymentToken, true)}>Go to my dashboard <span>↗</span></button></section>;
 
   return <section className="pay-panel">
     <div className="success-icon">✓</div>
@@ -132,8 +135,8 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
       </form>
     ) : <div className="pay-actions">
       <button className="primary-btn" disabled={busy} onClick={pay}>{busy ? "Please wait…" : `Pay ₹${fee} now`} <span>↗</span></button>
-      <button className="secondary-btn" disabled={busy} onClick={goHome}>Pay later</button>
+      <button className="secondary-btn" disabled={busy} onClick={() => goHome(account.paymentToken)}>Pay later</button>
     </div>}
-    {detailsComplete && <p className="privacy-note">Payments are processed securely by Razorpay. Choosing "Pay later" takes you to the Genvision site, where you can log in and pay whenever you're ready.</p>}
+    {detailsComplete && <p className="privacy-note">Payments are processed securely by Razorpay. Choosing "Pay later" takes you to your dashboard on the Genvision site, where you can pay whenever you're ready.</p>}
   </section>;
 }
