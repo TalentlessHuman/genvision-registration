@@ -5,7 +5,11 @@ import { MAIN_SITE, MAIN_PORTAL_API } from "@/lib/site";
 declare global { interface Window { Razorpay?: any } }
 
 export type Account = { loginId: string; temporaryPassword: string; fee: number; paymentToken: string };
-type Props = { account: Account; name: string; email: string; mobile: string };
+type Props = { account: Account; name: string; email: string; mobile: string; degree?: string };
+
+// Class 11 and Class 12 (school) students are not offered accommodation.
+export const isSchoolStudent = (degree?: string) => /^(class|std\.?|grade)?\s*1[12](th)?$/i.test(String(degree || "").trim());
+export const schoolAccommodationMessage = "Accommodation is not available for Class 11 and Class 12 students.";
 
 function goHome() {
   const dashboard = new URL(`${MAIN_SITE}/participant`);
@@ -25,7 +29,8 @@ function loadCheckout() {
   });
 }
 
-export default function PaymentStep({ account, name, email, mobile }: Props) {
+export default function PaymentStep({ account, name, email, mobile, degree }: Props) {
+  const school = isSchoolStudent(degree);
   const [fee, setFee] = useState<number>(account.fee);
   const [detailsComplete, setDetailsComplete] = useState(false);
   const [accommodationRequested, setAccommodationRequested] = useState(false);
@@ -111,12 +116,15 @@ export default function PaymentStep({ account, name, email, mobile }: Props) {
     {detailsComplete && accommodationRequested && <p>Accommodation pending — registration payment not completed.</p>}
     {!detailsComplete ? (
       <form className="payment-details" onSubmit={saveDetails}>
-        <label>I'd like accommodation (subject to availability).
+        {school ? <>
+          <input type="hidden" name="accommodationRequested" value="no" />
+          <p className="field-hint">{schoolAccommodationMessage}</p>
+        </> : <label>I'd like accommodation (subject to availability).
           <select name="accommodationRequested" required>
             <option value="">Select Yes or No</option><option value="yes">Yes</option><option value="no">No</option>
           </select>
-        </label>
-        <label>College ID Card
+        </label>}
+        <label>{school ? "School ID Card" : "College ID Card"}
           <input name="collegeId" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required />
           <small>PDF, JPG, PNG or WebP, up to 2 MB.</small>
         </label>
