@@ -1,31 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { Participant } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
-type Group = {
-  _id: string;
-  teamName: string;
-  teamNameKey?: string;
-  participationType: string;
-  createdAt: string;
-  members: Participant[];
-};
-
+type EventRule = { min: number; max: number; active?: boolean };
 type Analytics = {
   gender: { name: string; value: number }[];
   degree: { name: string; value: number }[];
   branches: { name: string; value: number }[];
   registrationsByDay: { date: string; value: number }[];
 };
+type Section = "overview" | "participants" | "events" | "analytics";
 
-function Breakdown({ title, rows }: { title: string; rows: { name: string; value: number }[] }) {
+const paid = (p: Participant) => p.paymentStatus === "paid";
+const paymentLabel = (p: Participant) =>
+  ({ paid: "Paid", created: "Pending", failed: "Failed" } as Record<string, string>)[p.paymentStatus || ""] || "Unpaid";
+const day = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+// Accepted event team of a participant (join requests stay "pending" until the team creator accepts).
+const teamFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status !== "pending");
+const requestFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status === "pending");
+
+function Bars({ title, rows, empty = "No registrations yet." }: { title: string; rows: { name: string; value: number }[]; empty?: string }) {
   const max = Math.max(1, ...rows.map(row => row.value));
   return <section className="registration-admin-entry">
     <h3>{title}</h3>
-    {!rows.length && <p>No registrations yet.</p>}
+    {!rows.length && <p className="ra-muted">{empty}</p>}
     {rows.map(row => <div className="registration-admin-college" key={row.name}>
       <span>{row.name}</span><strong>{row.value}</strong>
       <meter aria-label={row.name} min={0} max={max} value={row.value} />
@@ -35,11 +36,21 @@ function Breakdown({ title, rows }: { title: string; rows: { name: string; value
 
 export default function AdminDashboard() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [participants, setParticipants] = useState<Participant[]>([]);
   const [events, setEvents] = useState<Record<string, string>>({});
-  const [section, setSection] = useState<"participants" | "events" | "overview" | "analytics">("overview");
+  const [rules, setRules] = useState<Record<string, EventRule>>({});
+  const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsMessage, setAnalyticsMessage] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  // Participants table controls
+  const [query, setQuery] = useState("");
+  const [payment, setPayment] = useState<"all" | "paid" | "unpaid">("all");
+  const [degree, setDegree] = useState("all");
+  const [sort, setSort] = useState<"newest" | "oldest" | "name" | "college">("newest");
+  const [open, setOpen] = useState<string | null>(null);
 
   async function loadAnalytics() {
     setAnalyticsMessage("");
@@ -52,10 +63,6 @@ export default function AdminDashboard() {
     }
   }
 
-  const [query, setQuery] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-
   async function load() {
     setBusy(true);
     try {
@@ -67,8 +74,10 @@ export default function AdminDashboard() {
       setSignedIn(true);
       if (!response.ok) throw new Error("Could not load registrations.");
       const result = await response.json();
-      setGroups(result.registrations);
-      setEvents(result.events);
+      setParticipants(result.participants || []);
+      setEvents(result.events || {});
+      setRules(result.eventRules || {});
+      setLoadedAt(new Date());
     } catch (error) {
       setSignedIn(previous => previous ?? false);
       setMessage(error instanceof Error ? error.message : "Could not load registrations.");
@@ -104,7 +113,7 @@ export default function AdminDashboard() {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) throw new Error();
       setSignedIn(false);
-      setGroups([]);
+      setParticipants([]);
       setEvents({});
       setAnalytics(null);
       setMessage("");
@@ -113,21 +122,22 @@ export default function AdminDashboard() {
     }
   }
 
-  async function remove(target: { participantId?: string; teamNameKey?: string }, label: string) {
-    if (!window.confirm(`Delete ${label} from both sites?`)) return;
+  async function remove(person: Participant) {
+    if (!window.confirm(`Delete ${person.fullName} (${person.registrationId || person.email}) from both sites? This cannot be undone.`)) return;
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch("/api/registrations", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(target)
+        body: JSON.stringify({ participantId: person._id })
       });
       if (!response.ok) {
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
         setMessage(result.error || "Could not delete registration.");
       } else {
-        setMessage("Registration deleted.");
+        setMessage(`${person.fullName} was deleted.`);
+        setOpen(null);
       }
       await load();
     } catch {
@@ -137,35 +147,93 @@ export default function AdminDashboard() {
     }
   }
 
-  const members = groups.flatMap(group => group.members);
-  const teams = groups.filter(group => group.teamNameKey);
-  const colleges = new Map<string, { name: string; count: number }>();
-  for (const member of members) {
-    const name = member.college?.trim();
-    if (!name) continue;
-    const key = name.toLowerCase();
-    const college = colleges.get(key);
-    if (college) college.count += 1;
-    else colleges.set(key, { name, count: 1 });
-  }
-  const topColleges = Array.from(colleges.values()).sort((a, b) => b.count - a.count).slice(0, 8);
-  const normalizedQuery = query.trim().toLowerCase();
-  const visibleGroups = groups.filter(group => group.teamName.toLowerCase().includes(normalizedQuery)
-    || group.members.some(member => [member.fullName, member.email, member.college].some(
-      value => value?.toLowerCase().includes(normalizedQuery)
-    )));
+  // ---- Derived data ----
+  const eventIds = Object.keys(events);
+  const paidCount = participants.filter(paid).length;
+  const signups = participants.reduce((sum, p) => sum + (p.events?.length || 0), 0);
+  const colleges = useMemo(() => {
+    const map = new Map<string, { name: string; value: number }>();
+    for (const p of participants) {
+      const name = p.college?.trim();
+      if (!name) continue;
+      const entry = map.get(name.toLowerCase());
+      if (entry) entry.value += 1; else map.set(name.toLowerCase(), { name, value: 1 });
+    }
+    return Array.from(map.values()).sort((a, b) => b.value - a.value);
+  }, [participants]);
+  const degrees = useMemo(() => Array.from(new Set(participants.map(p => p.degree?.trim()).filter(Boolean) as string[])).sort(), [participants]);
 
-  async function exportRows() {
+  const eventSummary = (id: string) => {
+    const registered = participants.filter(p => p.events?.includes(id));
+    const teams = new Map<string, { name: string; size?: number; members: Participant[]; requests: Participant[] }>();
+    for (const p of registered) {
+      const t = teamFor(p, id);
+      if (!t) continue;
+      const key = t.teamKey || t.teamName.toLowerCase();
+      const entry = teams.get(key) || { name: t.teamName, size: t.teamSize, members: [], requests: [] };
+      entry.size ||= t.teamSize;
+      entry.members.push(p);
+      teams.set(key, entry);
+    }
+    for (const p of participants) {
+      const r = requestFor(p, id);
+      const entry = r && teams.get(r.teamKey || r.teamName.toLowerCase());
+      if (entry) entry.requests.push(p);
+    }
+    const solo = registered.filter(p => !teamFor(p, id));
+    return { registered, teams: Array.from(teams.values()), solo };
+  };
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = participants.filter(p =>
+      (!q || [p.fullName, p.email, p.college, p.registrationId, p.mobile].some(v => v?.toLowerCase().includes(q)))
+      && (payment === "all" || (payment === "paid" ? paid(p) : !paid(p)))
+      && (degree === "all" || p.degree?.trim() === degree));
+    const by = {
+      newest: (a: Participant, b: Participant) => +new Date(b.createdAt) - +new Date(a.createdAt),
+      oldest: (a: Participant, b: Participant) => +new Date(a.createdAt) - +new Date(b.createdAt),
+      name: (a: Participant, b: Participant) => a.fullName.localeCompare(b.fullName),
+      college: (a: Participant, b: Participant) => (a.college || "").localeCompare(b.college || "")
+    }[sort];
+    return [...rows].sort(by);
+  }, [participants, query, payment, degree, sort]);
+
+  async function exportSheet(rows: Record<string, string | number>[], sheet: string, file: string) {
     const XLSX = await import("xlsx");
-    const rows = visibleGroups.flatMap(group => group.members.map(member => ({
-      Name: member.fullName, Email: member.email, Phone: member.mobile, WhatsApp: member.whatsapp,
-      College: member.college, Degree: member.degree, Branch: member.branch, Gender: member.gender,
-      Team: member.teamName || "", Registered: member.createdAt
-    })));
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), "Participants");
-    XLSX.writeFile(book, "genvision-registrations.xlsx");
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), sheet.slice(0, 31));
+    XLSX.writeFile(book, file);
   }
+
+  const exportParticipants = () => exportSheet(visible.map(p => ({
+    Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile, WhatsApp: p.whatsapp || "",
+    College: p.college, Degree: p.degree || "", Branch: p.branch || "", Gender: p.gender || "", Payment: paymentLabel(p),
+    Events: (p.events || []).map(id => events[id] || id).join(", "), Registered: day(p.createdAt)
+  })), "Participants", "genvision-participants.xlsx");
+
+  const exportEvent = (id: string) => {
+    const { teams, solo } = eventSummary(id);
+    const line = (p: Participant, team: string) => ({
+      Team: team, Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile,
+      College: p.college, Degree: p.degree || "", Payment: paymentLabel(p)
+    });
+    const minSize = rules[id]?.min || 1;
+    const rows = [
+      ...teams.flatMap(t => t.members.map(p => line(p, t.name))),
+      ...solo.map(p => line(p, minSize > 1 ? "Solo (to pair)" : "Individual"))
+    ];
+    return exportSheet(rows, events[id] || "Event", `genvision-${(events[id] || "event").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}.xlsx`);
+  };
+
+  const ruleText = (id: string) => {
+    const r = rules[id];
+    if (!r || r.max <= 1) return "Individual only";
+    const smallest = Math.max(2, r.min);
+    return r.min > 1 ? `Teams of ${smallest === r.max ? r.max : `${smallest}–${r.max}`} · solo entries to pair` : `Individual or teams up to ${r.max}`;
+  };
+
+  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["events", "Events"], ["analytics", "Analytics"]];
 
   return (
     <main className="registration-admin">
@@ -173,6 +241,7 @@ export default function AdminDashboard() {
         <h1>Registration admin</h1>
         <div>
           <a href="/">Registration form</a>
+          <a href={`${MAIN_SITE}/admin`}>Main site admin</a>
           {signedIn && <button type="button" onClick={logout} disabled={busy}>Sign out</button>}
         </div>
       </header>
@@ -189,112 +258,142 @@ export default function AdminDashboard() {
       {signedIn && (
         <>
           <div className="registration-admin-toolbar">
-          <nav className="registration-admin-nav" aria-label="Registration administration">
-            <button type="button" aria-pressed={section === "overview"} onClick={() => setSection("overview")}>Overview</button>
-            <button type="button" aria-pressed={section === "analytics"} onClick={() => { setSection("analytics"); void loadAnalytics(); }}>Analytics</button>
-            <button type="button" aria-pressed={section === "participants"} onClick={() => setSection("participants")}>Participants &amp; teams</button>
-            <button type="button" aria-pressed={section === "events"} onClick={() => setSection("events")}>Event registrations</button>
-          </nav>
-          <button type="button" onClick={() => { setMessage(""); void load(); if (section === "analytics") void loadAnalytics(); }} disabled={busy}>{busy ? "Loading…" : "Refresh"}</button>
+            <nav className="registration-admin-nav" aria-label="Registration administration">
+              {tabs.map(([key, label]) => (
+                <button type="button" key={key} aria-pressed={section === key}
+                  onClick={() => { setSection(key); if (key === "analytics") void loadAnalytics(); }}>{label}</button>
+              ))}
+            </nav>
+            <div className="ra-refresh">
+              {loadedAt && <span className="ra-muted">Updated {loadedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>}
+              <button type="button" onClick={() => { setMessage(""); void load(); if (section === "analytics") void loadAnalytics(); }} disabled={busy}>
+                {busy ? "Loading…" : "Refresh"}
+              </button>
+            </div>
           </div>
+
           <section aria-busy={busy}>
-            {section === "overview" ? (
+            {section === "overview" && (
               <>
-                <h2>Registration overview</h2>
                 <dl className="registration-admin-stats">
-                  <div><dt>Participants</dt><dd>{members.length}</dd></div>
-                  <div><dt>Teams</dt><dd>{teams.length}</dd></div>
-                  <div><dt>Colleges</dt><dd>{colleges.size}</dd></div>
-                  <div><dt>Events</dt><dd>{Object.keys(events).length}</dd></div>
+                  <div><dt>Participants</dt><dd>{participants.length}</dd></div>
+                  <div><dt>Paid</dt><dd className="ra-good">{paidCount}</dd></div>
+                  <div><dt>Payment pending</dt><dd className="ra-warn">{participants.length - paidCount}</dd></div>
+                  <div><dt>Event sign-ups</dt><dd>{signups}</dd></div>
+                  <div><dt>Colleges</dt><dd>{colleges.length}</dd></div>
                 </dl>
+
+                <section className="registration-admin-entry">
+                  <div className="ra-head"><h3>Events at a glance</h3><button type="button" onClick={() => setSection("events")}>Open events</button></div>
+                  {!eventIds.length ? <p className="ra-muted">No events published yet.</p> : (
+                    <div className="ra-table-wrap"><table className="ra-table">
+                      <thead><tr><th>Event</th><th>Format</th><th>Registered</th><th>Teams</th><th>Solo / to pair</th></tr></thead>
+                      <tbody>{eventIds.map(id => {
+                        const s = eventSummary(id);
+                        return <tr key={id}><td>{events[id]}</td><td className="ra-muted">{ruleText(id)}</td><td>{s.registered.length}</td><td>{s.teams.length}</td><td>{s.solo.length}</td></tr>;
+                      })}</tbody>
+                    </table></div>
+                  )}
+                </section>
+
                 <div className="registration-admin-overview">
+                  <Bars title="Top colleges" rows={colleges.slice(0, 8)} empty="No college registrations yet." />
                   <section className="registration-admin-entry">
-                    <h3>Top colleges by registrations</h3>
-                    {!topColleges.length && <p>No college registrations yet.</p>}
-                    {topColleges.map(college => (
-                      <div className="registration-admin-college" key={college.name}>
-                        <span>{college.name}</span><strong>{college.count}</strong>
-                        <meter aria-label={college.name} min={0} max={topColleges[0].count} value={college.count} />
-                      </div>
-                    ))}
-                  </section>
-                  <section className="registration-admin-entry">
-                    <h3>Team capacity</h3>
-                    {!teams.length && <p>No teams registered yet.</p>}
-                    <ul className="registration-admin-team-list">
-                      {teams.map(team => <li key={team._id}>{team.teamName} <strong>{team.members.length}/4</strong></li>)}
+                    <div className="ra-head"><h3>Latest sign-ups</h3><button type="button" onClick={() => setSection("participants")}>All participants</button></div>
+                    {!participants.length && <p className="ra-muted">No registrations yet.</p>}
+                    <ul className="ra-latest">
+                      {[...participants].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6).map(p => (
+                        <li key={p._id}><span><strong>{p.fullName}</strong><small>{p.college}</small></span>
+                          <span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></li>
+                      ))}
                     </ul>
                   </section>
                 </div>
               </>
-            ) : section === "analytics" ? (
+            )}
+
+            {section === "participants" && (
               <>
-                <h2>Registration analytics</h2>
-                {analyticsMessage && <p role="alert">{analyticsMessage}</p>}
-                {!analytics && !analyticsMessage && <p>Loading analytics…</p>}
-                {analytics && <div className="registration-admin-overview">
-                  <Breakdown title="Registrations by day" rows={analytics.registrationsByDay.map(day => ({ name: day.date, value: day.value }))} />
-                  <Breakdown title="Degree programmes" rows={analytics.degree} />
-                  <Breakdown title="Gender breakdown" rows={analytics.gender} />
-                  <Breakdown title="Top branches" rows={analytics.branches} />
-                </div>}
-              </>
-            ) : section === "participants" ? (
-              <>
-                <div className="registration-admin-controls">
-                  <div>
-                    <h2>Participants ({members.length})</h2>
-                    <p>{teams.length} registered teams</p>
-                  </div>
-                  <button type="button" onClick={() => void exportRows().catch(() => setMessage("Could not export registrations."))}
-                    disabled={busy || !visibleGroups.length}>Export Excel</button>
+                <div className="ra-filters">
+                  <label className="ra-grow">Search<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, login ID, email, phone or college" /></label>
+                  <label>Payment<select value={payment} onChange={e => setPayment(e.target.value as typeof payment)}>
+                    <option value="all">All</option><option value="paid">Paid</option><option value="unpaid">Not paid</option>
+                  </select></label>
+                  <label>Degree / class<select value={degree} onChange={e => setDegree(e.target.value)}>
+                    <option value="all">All</option>{degrees.map(d => <option key={d}>{d}</option>)}
+                  </select></label>
+                  <label>Sort<select value={sort} onChange={e => setSort(e.target.value as typeof sort)}>
+                    <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name</option><option value="college">College</option>
+                  </select></label>
+                  <button type="button" onClick={() => void exportParticipants().catch(() => setMessage("Could not export registrations."))} disabled={busy || !visible.length}>
+                    Export Excel ({visible.length})
+                  </button>
                 </div>
-                <label className="registration-admin-search">Find a participant or team
-                  <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name, team, email or college" />
-                </label>
-                {!visibleGroups.length && !busy && <p>No registrations found.</p>}
-                {visibleGroups.map(group => (
-                  <details className="registration-admin-entry" key={group._id}>
-                    <summary>{group.teamNameKey ? `${group.teamName} (${group.members.length} members)` : group.members[0]?.fullName}</summary>
-                    {group.members.map(member => (
-                      <article className="registration-admin-member" key={member._id}>
-                        <div>
-                          <strong>{member.fullName}</strong>
-                          <dl className="registration-admin-member-fields">
-                            {[
-                              ["Email", member.email], ["Phone", member.mobile], ["WhatsApp", member.whatsapp],
-                              ["College", member.college], ["Degree", member.degree], ["Branch", member.branch],
-                              ["Gender", member.gender], ["Registered", new Date(member.createdAt).toLocaleDateString()]
-                            ].filter(([, value]) => value).map(([label, value]) => (
-                              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-                            ))}
-                          </dl>
-                        </div>
-                        <button type="button" className="admin-danger" disabled={busy}
-                          onClick={() => remove({ participantId: member._id }, member.fullName)}>Delete participant</button>
-                      </article>
-                    ))}
-                    {group.teamNameKey && <button type="button" className="admin-danger" disabled={busy}
-                      onClick={() => remove({ teamNameKey: group.teamNameKey }, `team ${group.teamName}`)}>Delete team</button>}
-                  </details>
-                ))}
+                {!visible.length && !busy && <p className="ra-muted">No participants match these filters.</p>}
+                {visible.length > 0 && (
+                  <div className="ra-table-wrap"><table className="ra-table ra-people">
+                    <thead><tr><th>Name</th><th>Login ID</th><th>College</th><th>Degree</th><th>Phone</th><th>Payment</th><th>Events</th><th>Registered</th></tr></thead>
+                    <tbody>{visible.map(p => (
+                      <PersonRows key={p._id} p={p} open={open === p._id} onToggle={() => setOpen(open === p._id ? null : p._id)}
+                        events={events} busy={busy} onDelete={() => void remove(p)} />
+                    ))}</tbody>
+                  </table></div>
+                )}
               </>
-            ) : (
+            )}
+
+            {section === "events" && (
               <>
-                <h2>Event registrations</h2>
-                <p><a href={`${MAIN_SITE}/admin`}>Manage events on the main site</a></p>
-                {!Object.keys(events).length && !busy && <p>No events found.</p>}
-                {Object.entries(events).map(([id, name]) => {
-                  const registered = members.filter(member => member.events.includes(id));
+                <p className="ra-muted">Event details and team sizes are edited in the <a href={`${MAIN_SITE}/admin`}>main site admin</a>.</p>
+                {!eventIds.length && !busy && <p className="ra-muted">No events found.</p>}
+                {eventIds.map(id => {
+                  const s = eventSummary(id);
+                  const pairing = (rules[id]?.min || 1) > 1;
                   return (
-                    <details className="registration-admin-entry" key={id}>
-                      <summary>{name} ({registered.length})</summary>
-                      {registered.map(member => (
-                        <p key={member._id}><strong>{member.fullName}</strong> · {member.email} · {member.mobile} · {member.college}</p>
-                      ))}
+                    <details className="registration-admin-entry ra-event" key={id}>
+                      <summary>
+                        <span>{events[id]}</span>
+                        <span className="ra-chips">
+                          <span className="ra-chip">{s.registered.length} registered</span>
+                          {s.teams.length > 0 && <span className="ra-chip">{s.teams.length} {s.teams.length === 1 ? "team" : "teams"}</span>}
+                          {s.solo.length > 0 && <span className={`ra-chip ${pairing ? "warn" : ""}`}>{s.solo.length} {pairing ? "to pair" : "solo"}</span>}
+                          <span className="ra-muted">{ruleText(id)}</span>
+                        </span>
+                      </summary>
+                      <div className="ra-head"><span /><button type="button" disabled={!s.registered.length}
+                        onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button></div>
+                      {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
+                      <div className="ra-teams">
+                        {s.teams.map(t => (
+                          <section className="ra-team" key={t.name}>
+                            <h4>{t.name} <span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? `/${t.size}` : ""}</span></h4>
+                            <ul>{t.members.map(p => <li key={p._id}>{p.fullName} <small>{p.registrationId} · {p.college}</small></li>)}</ul>
+                            {t.requests.length > 0 && <p className="ra-muted">Waiting for the creator to accept: {t.requests.map(p => p.fullName).join(", ")}</p>}
+                          </section>
+                        ))}
+                        {s.solo.length > 0 && (
+                          <section className="ra-team ra-solo">
+                            <h4>{pairing ? "Solo entries — to be paired into teams" : "Individual participants"} <span className="ra-badge">{s.solo.length}</span></h4>
+                            <ul>{s.solo.map(p => <li key={p._id}>{p.fullName} <small>{p.registrationId} · {p.college} · {p.mobile}</small></li>)}</ul>
+                          </section>
+                        )}
+                      </div>
                     </details>
                   );
                 })}
+              </>
+            )}
+
+            {section === "analytics" && (
+              <>
+                {analyticsMessage && <p role="alert">{analyticsMessage}</p>}
+                {!analytics && !analyticsMessage && <p>Loading analytics…</p>}
+                {analytics && <div className="registration-admin-overview">
+                  <Bars title="Registrations by day" rows={analytics.registrationsByDay.map(d => ({ name: d.date, value: d.value }))} />
+                  <Bars title="Degree programmes" rows={analytics.degree} />
+                  <Bars title="Gender breakdown" rows={analytics.gender} />
+                  <Bars title="Top branches" rows={analytics.branches} />
+                </div>}
               </>
             )}
           </section>
@@ -302,4 +401,28 @@ export default function AdminDashboard() {
       )}
     </main>
   );
+}
+
+function PersonRows({ p, open, onToggle, events, busy, onDelete }: {
+  p: Participant; open: boolean; onToggle: () => void; events: Record<string, string>; busy: boolean; onDelete: () => void;
+}) {
+  return <>
+    <tr className={`ra-row${open ? " open" : ""}`} onClick={onToggle} tabIndex={0} aria-expanded={open}
+      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
+      <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.degree || "—"}</td>
+      <td>{p.mobile}</td><td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+      <td>{p.events?.length || 0}</td><td>{day(p.createdAt)}</td>
+    </tr>
+    {open && <tr className="ra-detail"><td colSpan={8}>
+      <dl className="registration-admin-member-fields">
+        {[["Email", p.email], ["WhatsApp", p.whatsapp], ["Gender", p.gender], ["Branch", p.branch]]
+          .filter(([, v]) => v).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        <div><dt>Events</dt><dd>{p.events?.length ? p.events.map(id => {
+          const t = teamFor(p, id);
+          return `${events[id] || id}${t ? ` (team ${t.teamName})` : ""}`;
+        }).join(", ") : "None yet"}</dd></div>
+      </dl>
+      <button type="button" className="admin-danger" disabled={busy} onClick={onDelete}>Delete participant</button>
+    </td></tr>}
+  </>;
 }
