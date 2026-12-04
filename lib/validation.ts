@@ -5,7 +5,7 @@ export const registrationSchema = z.object({
   participationType: z.enum(["individual", "group"]),
   teamName: z.string().trim().max(100, "Team names can be up to 100 characters.").optional().default(""),
   fullName: z.string().trim().min(2, "Please enter your full name.").max(120, "That name is a bit too long."),
-  email: z.string().trim().email("That email address doesn't look right. Please double-check it.").max(180, "That email address is too long.").regex(/^[^@]+@gmail[.]com$/i, "Enter an email address ending in @gmail.com."),
+  email: z.string().trim().email("That email address doesn't look right. Please double-check it.").max(180, "That email address is too long."),
   aadhaarLast4: z.string().regex(/^[0-9]{4}$/, "Enter the last four digits of your Aadhaar card."),
   mobile: phone,
   whatsapp: phone,
