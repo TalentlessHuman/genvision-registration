@@ -111,6 +111,32 @@ export async function updateAccommodation(id: string, status: "pending" | "allot
   return data.accommodation;
 }
 
+export type EmailJob = { id: string; subject: string; total: number; sent: number; failed: number; failedEmails: string[]; status: "sending" | "done" | "failed"; startedAt: string; finishedAt: string | null };
+
+async function emailRequest(path: string, init: RequestInit = {}) {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/broadcast${path}`, {
+      ...init, headers: { "Content-Type": "application/json", "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The email service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 404, 409].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "The email service is unavailable.", safe ? response.status : 502);
+  }
+  return data.job as EmailJob;
+}
+
+// Starts sending an email to the chosen participants; the main site sends in the background.
+export const startEmail = (ids: string[], subject: string, message: string) =>
+  emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message }) });
+export const getEmailJob = (id: string) => emailRequest(`/${encodeURIComponent(id)}`);
+
 // Pauses or resumes new payments on the main site (in-progress payments can still be confirmed).
 export async function setPayments(state: { paused: boolean; message?: string }): Promise<PaymentsState> {
   const secret = process.env.REGISTRATION_BRIDGE_SECRET;
