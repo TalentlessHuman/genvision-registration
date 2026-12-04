@@ -48,6 +48,8 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
 
 export type AccommodationStatus = "not_requested" | "pending" | "allotted" | "cancelled";
 export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string };
+export type RoomCount = { cap: number; reserved: number };
+export type AccommodationCapacity = { male: RoomCount; female: RoomCount };
 
 export type Participant = {
   _id: string; fullName: string; email: string; mobile: string; whatsapp?: string;
@@ -75,7 +77,7 @@ async function participantRequest(path = "", method = "GET") {
 export async function getParticipants(): Promise<{
   participants: Participant[]; events: Record<string, string>;
   eventRules?: Record<string, { min: number; max: number; active?: boolean }>;
-  accommodationCapacity?: { cap: number; reserved: number };
+  accommodationCapacity?: AccommodationCapacity;
 }> {
   const response = await participantRequest();
   return response.json();
@@ -105,6 +107,27 @@ export async function updateAccommodation(id: string, status: "pending" | "allot
     throw new BridgeError(safe && data.message ? data.message : "Could not update accommodation.", safe ? response.status : 502);
   }
   return data.accommodation;
+}
+
+// Sets the separate male and female room limits on the main site.
+export async function setAccommodationCapacity(caps: { male?: number; female?: number }): Promise<AccommodationCapacity> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/accommodation-capacity`, {
+      method: "PUT", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify(caps), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 409].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not save the room limits.", safe ? response.status : 502);
+  }
+  return data.accommodationCapacity;
 }
 
 // Streams a participant's College ID Card from the main site's private storage.
