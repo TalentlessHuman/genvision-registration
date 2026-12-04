@@ -34,7 +34,7 @@ export default function Home() {
     </header>
     <section className="hero">
       <h1>Register for Genvision 2027</h1>
-      <p>Register on your own or in a team of up to four. Each teammate fills out this form using the same team name.</p>
+      <p>Everyone registers individually. After paying, you can sign up for events on your own or as a team from your dashboard.</p>
     </section>
     <RegistrationForm/>
     <footer className="footer"><span> </span><span> </span></footer>
