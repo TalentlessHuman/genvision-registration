@@ -4,7 +4,7 @@ import PaymentStep, { type Account, isSchoolStudent, schoolAccommodationMessage 
 
 type Participant = { aadhaarLast4:string; fullName:string; email:string; mobile:string; whatsapp:string; gender:string; college:string; degree:string; otherDegree:string; branch:string };
 const blank = (): Participant => ({ aadhaarLast4:"", fullName:"", email:"", mobile:"", whatsapp:"", gender:"", college:"", degree:"", otherDegree:"", branch:"" });
-const degrees = ["B.Sc.","B.Tech","M.Sc","M.Tech","PhD","Post Doc","Class 11","Class 12","Other"];
+const degrees = ["B.Sc.","B.Tech","M.Sc","M.Tech","Class 11","Class 12","Other"];
 
 export default function RegistrationForm() {
   const [person,setPerson]=useState<Participant>(blank());
