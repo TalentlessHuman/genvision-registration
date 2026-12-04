@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean };
@@ -53,6 +53,8 @@ export default function AdminDashboard() {
   const [rooms, setRooms] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [capDraft, setCapDraft] = useState<{ male: string; female: string } | null>(null);
+  const [payments, setPaymentsState] = useState<PaymentsState | null>(null);
+  const [pauseNote, setPauseNote] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsMessage, setAnalyticsMessage] = useState("");
@@ -92,6 +94,7 @@ export default function AdminDashboard() {
       setEvents(result.events || {});
       setRules(result.eventRules || {});
       setCapacity(result.accommodationCapacity || null);
+      setPaymentsState(result.payments || null);
       setLoadedAt(new Date());
     } catch (error) {
       setSignedIn(previous => previous ?? false);
@@ -178,6 +181,28 @@ export default function AdminDashboard() {
       setRooms(r => { const next = { ...r }; delete next[person._id]; return next; });
       setMessage(`${person.fullName}: accommodation ${accLabel(result.accommodation.status).toLowerCase()}${result.accommodation.location ? ` (${result.accommodation.location})` : ""}.`);
       void load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function togglePayments(paused: boolean) {
+    const note = (pauseNote ?? payments?.message ?? "").trim();
+    if (paused && !payments?.paused && !window.confirm("Pause payments? Participants won't be able to start a new payment until you resume them. Payments already in progress will still be confirmed.")) return;
+    if (!paused && !window.confirm("Resume payments? Participants will be able to pay again right away.")) return;
+    setSaving("payments");
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/payments", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused, message: note })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not update payments."); return; }
+      setPaymentsState(result.payments);
+      setPauseNote(null);
+      setMessage(paused ? "Payments are paused." : "Payments are open again.");
     } catch {
       setMessage("Could not reach the server. Refresh before retrying.");
     } finally {
@@ -363,6 +388,24 @@ export default function AdminDashboard() {
                   <div><dt>Colleges</dt><dd>{colleges.length}</dd></div>
                   <div><dt>Rooms allotted</dt><dd>{accCount("allotted")}{capacity ? <small className="ra-muted"> / {capacity.male.cap + capacity.female.cap}</small> : null}</dd></div>
                 </dl>
+
+                {payments && <section className="registration-admin-entry">
+                  <div className="ra-head"><h3>Payments</h3>
+                    <span className={`ra-badge ${payments.paused ? "" : "ok"}`}>{payments.paused ? "Paused" : "Open"}</span></div>
+                  <div className="ra-payments">
+                    <p className="ra-muted ra-state">{payments.paused
+                      ? "New payments are paused on both sites. Participants see the note below instead of the Pay button. Registration, accommodation requests and cash payments recorded by admins still work."
+                      : "Participants can pay online. Pausing stops new payments on both sites; payments already in progress are still confirmed."}</p>
+                    <label className="ra-grow">Note shown to participants while paused
+                      <input value={pauseNote ?? payments.message} maxLength={300} placeholder="Payments are paused right now. Please check back later."
+                        onChange={e => setPauseNote(e.target.value)} /></label>
+                    {payments.paused
+                      ? <button type="button" disabled={saving === "payments"} onClick={() => void togglePayments(true)} hidden={pauseNote === null}>Update note</button>
+                      : null}
+                    <button type="button" className={payments.paused ? "" : "admin-danger"} disabled={saving === "payments"}
+                      onClick={() => void togglePayments(!payments.paused)}>{saving === "payments" ? "Saving…" : payments.paused ? "Resume payments" : "Pause payments"}</button>
+                  </div>
+                </section>}
 
                 <section className="registration-admin-entry">
                   <div className="ra-head"><h3>Events at a glance</h3><button type="button" onClick={() => setSection("events")}>Open events</button></div>
