@@ -7,8 +7,6 @@ const blank = (): Participant => ({ aadhaarLast4:"", fullName:"", email:"", mobi
 const degrees = ["B.Sc.","B.Tech","M.Sc","M.Tech","PhD","Post Doc","Class 11","Class 12","Other"];
 
 export default function RegistrationForm() {
-  const [participationType,setParticipationType]=useState<"individual"|"group">("individual");
-  const [teamName,setTeamName]=useState("");
   const [person,setPerson]=useState<Participant>(blank());
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -18,7 +16,7 @@ export default function RegistrationForm() {
   const submit=async(e:React.FormEvent)=>{
     e.preventDefault();setBusy(true);setMessage("");
     try {
-      const res=await fetch("/api/registrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({participationType,teamName:participationType==="group"?teamName:"",...person,consent})});
+      const res=await fetch("/api/registrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({participationType:"individual",teamName:"",...person,consent})});
       const data=await res.json();
       if(!res.ok) throw new Error(data.diagnostic ? `${data.error} (${data.diagnostic})` : (data.error||"That didn't go through. Please try again."));
       setAccount({loginId:data.loginId,temporaryPassword:data.temporaryPassword,fee:data.fee,paymentToken:data.paymentToken});
@@ -26,19 +24,8 @@ export default function RegistrationForm() {
   };
   if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile} degree={person.degree==="Other" ? person.otherDegree : person.degree}/>;
   return <form className="registration-form" onSubmit={submit}>
-    <section className="form-section participation-section">
-      <div className="section-head"><div><span className="step">Step 1</span><h2>First, how are you joining us?</h2><p>Going solo or with a team? Either works. Just pick what fits.</p></div><span className="required-note">All fields shown are required</span></div>
-      <div className="participation-options">
-        <button type="button" className={`participation-option ${participationType==="individual"?"active":""}`} onClick={()=>{setParticipationType("individual");setTeamName("");}}>
-          <span className="option-icon">01</span><span className="option-copy"><strong>Just me</strong><small>I'm taking part on my own.</small></span><span className="option-radio">{participationType==="individual"?"✓":""}</span>
-        </button>
-        <button type="button" className={`participation-option ${participationType==="group"?"active":""}`} onClick={()=>setParticipationType("group")}>
-          <span className="option-icon">02</span><span className="option-copy"><strong>With a team</strong><small>Each of us signs up separately, under one shared team name.</small></span><span className="option-radio">{participationType==="group"?"✓":""}</span>
-        </button>
-      </div>
-    </section>
     <section className="form-section">
-      <div className="section-head"><div><span className="step">Step 2</span><h2>Tell us a bit about you</h2><p>We'll use these details to get in touch about the event. Teammates each fill in their own form.</p></div></div>
+      <div className="section-head"><div><h2>Tell us a bit about you</h2><p>We'll use these details to get in touch about the event. Everyone signs up individually; you can join events as a team later from your dashboard.</p></div><span className="required-note">All fields shown are required</span></div>
       <div className="form-grid">
         <label>Your full name<input required autoComplete="name" value={person.fullName} onChange={e=>update("fullName",e.target.value)} placeholder="Same as per student ID"/></label>
         <label>Gmail address<input required type="email" pattern="[^@]+@[Gg][Mm][Aa][Ii][Ll][.][Cc][Oo][Mm]" title="Enter an address ending in @gmail.com" autoComplete="email" value={person.email} onChange={e=>update("email",e.target.value)} placeholder="name@gmail.com"/></label>
@@ -52,10 +39,6 @@ export default function RegistrationForm() {
         {person.degree==="Other" && <label className="wide">Which degree or class is that?<input required value={person.otherDegree} onChange={e=>update("otherDegree",e.target.value)} placeholder="Tell us in your own words"/></label>}
       </div>
     </section>
-    {participationType==="group"&&<section className="form-section team-section">
-      <div className="section-head"><div><span className="step">Step 3</span><h2>What's your team called?</h2><p>Use the same team name on each member’s form. A team can have up to 4 members.</p></div></div>
-      <label className="team-label">Team name<input required maxLength={100} value={teamName} onChange={e=>setTeamName(e.target.value)} placeholder="e.g. The Innovators"/></label>
-    </section>}
     <div className="form-end">
       <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} required/><span>I confirm that these details are correct, and I'm happy for Genvision to use them to manage my registration and run the event.</span></label>
       {message && <div className="error-message">{message}</div>}
