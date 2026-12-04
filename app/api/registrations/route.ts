@@ -41,29 +41,11 @@ export async function GET(req: NextRequest) {
   const admin = await getAdmin();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const { participants, events } = await getParticipants();
+    const { participants, events, eventRules } = await getParticipants();
     const q = req.nextUrl.searchParams.get("q")?.trim().toLowerCase();
-    const people = q ? participants.filter(p => [p.teamName, p.fullName, p.email, p.college, p.degree, p.branch]
+    const people = q ? participants.filter(p => [p.fullName, p.email, p.college, p.degree, p.branch, p.registrationId]
       .some(value => value?.toLowerCase().includes(q))) : participants;
-    const grouped = new Map<string, {
-      _id: string; teamName: string; teamNameKey?: string;
-      participationType: string; createdAt: string; members: Participant[];
-    }>();
-    for (const p of people) {
-      const key = p.participationType === "group" && p.teamNameKey ? `group:${p.teamNameKey}` : `individual:${p._id}`;
-      let team = grouped.get(key);
-      if (!team) {
-        team = {
-          _id: key, teamName: p.teamName || (p.participationType === "group" ? "Unnamed group" : "Individual participation"),
-          teamNameKey: p.teamNameKey, participationType: p.teamNameKey ? p.participationType : "individual",
-          createdAt: p.createdAt, members: []
-        };
-        grouped.set(key, team);
-      }
-      team.members.push(p);
-      if (new Date(p.createdAt) < new Date(team.createdAt)) team.createdAt = p.createdAt;
-    }
-    return NextResponse.json({ registrations: Array.from(grouped.values()), events });
+    return NextResponse.json({ participants: people, events, eventRules: eventRules || {} });
   } catch (error) {
     console.error("Registration fetch failed", error);
     return NextResponse.json({ error: "Unable to load registrations" }, { status: 500 });
