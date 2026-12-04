@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant } from "@/lib/bridge";
+import type { Participant, AccommodationStatus } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean };
@@ -12,11 +12,18 @@ type Analytics = {
   branches: { name: string; value: number }[];
   registrationsByDay: { date: string; value: number }[];
 };
-type Section = "overview" | "participants" | "events" | "analytics";
+type Section = "overview" | "participants" | "accommodation" | "events" | "analytics";
+type Capacity = { cap: number; reserved: number } | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
 const paymentLabel = (p: Participant) =>
   ({ paid: "Paid", created: "Pending", failed: "Failed" } as Record<string, string>)[p.paymentStatus || ""] || "Unpaid";
+const accStatus = (p: Participant): AccommodationStatus => p.accommodation?.status || "not_requested";
+const wantsRoom = (p: Participant) => !!p.accommodation?.requested || accStatus(p) !== "not_requested";
+const accLabel = (s: AccommodationStatus) => ({ not_requested: "Not requested", pending: "Pending", allotted: "Allotted", cancelled: "Cancelled" })[s];
+const accBadge = (s: AccommodationStatus) => s === "allotted" ? "ok" : s === "cancelled" ? "muted" : "";
+const isSchool = (p: Participant) => /^(class|std\.?|grade)?\s*1[12](th)?$/i.test(String(p.degree || "").trim());
+const idCardUrl = (p: Participant) => `/api/registrations/${encodeURIComponent(p._id)}/college-id`;
 const day = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 // Accepted event team of a participant (join requests stay "pending" until the team creator accepts).
 const teamFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status !== "pending");
@@ -39,6 +46,12 @@ export default function AdminDashboard() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [events, setEvents] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Record<string, EventRule>>({});
+  const [capacity, setCapacity] = useState<Capacity>(null);
+  // Accommodation controls
+  const [accFilter, setAccFilter] = useState<"requested" | "pending" | "allotted" | "cancelled">("requested");
+  const [accQuery, setAccQuery] = useState("");
+  const [rooms, setRooms] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<string | null>(null);
   const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsMessage, setAnalyticsMessage] = useState("");
@@ -77,6 +90,7 @@ export default function AdminDashboard() {
       setParticipants(result.participants || []);
       setEvents(result.events || {});
       setRules(result.eventRules || {});
+      setCapacity(result.accommodationCapacity || null);
       setLoadedAt(new Date());
     } catch (error) {
       setSignedIn(previous => previous ?? false);
@@ -147,6 +161,29 @@ export default function AdminDashboard() {
     }
   }
 
+  async function setAccommodation(person: Participant, status: "pending" | "allotted" | "cancelled") {
+    const location = (rooms[person._id] ?? person.accommodation?.location ?? "").trim();
+    if (status === "allotted" && !location) { setMessage(`Enter the hostel and room for ${person.fullName} before allotting.`); return; }
+    if (status === "cancelled" && !window.confirm(`Cancel accommodation for ${person.fullName}? Their room will be freed.`)) return;
+    setSaving(person._id);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/registrations/${encodeURIComponent(person._id)}/accommodation`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, location })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not update accommodation."); return; }
+      setParticipants(list => list.map(p => p._id === person._id ? { ...p, accommodation: result.accommodation } : p));
+      setRooms(r => { const next = { ...r }; delete next[person._id]; return next; });
+      setMessage(`${person.fullName}: accommodation ${accLabel(result.accommodation.status).toLowerCase()}${result.accommodation.location ? ` (${result.accommodation.location})` : ""}.`);
+      void load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
   // ---- Derived data ----
   const eventIds = Object.keys(events);
   const paidCount = participants.filter(paid).length;
@@ -184,6 +221,19 @@ export default function AdminDashboard() {
     return { registered, teams: Array.from(teams.values()), solo };
   };
 
+  const roomSeekers = useMemo(() => participants.filter(wantsRoom), [participants]);
+  const accCount = (s: AccommodationStatus) => roomSeekers.filter(p => accStatus(p) === s).length;
+  const accVisible = useMemo(() => {
+    const q = accQuery.trim().toLowerCase();
+    return roomSeekers
+      .filter(p => accFilter === "requested" || accStatus(p) === accFilter)
+      .filter(p => !q || [p.fullName, p.registrationId, p.college, p.mobile, p.accommodation?.location].some(v => v?.toLowerCase().includes(q)))
+      .sort((a, b) => {
+        const order = { pending: 0, allotted: 1, cancelled: 2, not_requested: 3 };
+        return order[accStatus(a)] - order[accStatus(b)] || a.fullName.localeCompare(b.fullName);
+      });
+  }, [roomSeekers, accFilter, accQuery]);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = participants.filter(p =>
@@ -209,8 +259,14 @@ export default function AdminDashboard() {
   const exportParticipants = () => exportSheet(visible.map(p => ({
     Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile, WhatsApp: p.whatsapp || "",
     College: p.college, Degree: p.degree || "", Branch: p.branch || "", Gender: p.gender || "", Payment: paymentLabel(p),
+    Accommodation: accLabel(accStatus(p)), Room: p.accommodation?.location || "", "College ID card": p.collegeId ? "Uploaded" : "Not uploaded",
     Events: (p.events || []).map(id => events[id] || id).join(", "), Registered: day(p.createdAt)
   })), "Participants", "genvision-participants.xlsx");
+
+  const exportAccommodation = () => exportSheet(accVisible.map(p => ({
+    Name: p.fullName, "Login ID": p.registrationId || "", Gender: p.gender || "", Phone: p.mobile, Email: p.email,
+    College: p.college, Payment: paymentLabel(p), Status: accLabel(accStatus(p)), "Hostel / room": p.accommodation?.location || ""
+  })), "Accommodation", "genvision-accommodation.xlsx");
 
   const exportEvent = (id: string) => {
     const { teams, solo } = eventSummary(id);
@@ -233,7 +289,7 @@ export default function AdminDashboard() {
     return r.min > 1 ? `Teams of ${smallest === r.max ? r.max : `${smallest}–${r.max}`} · solo entries to pair` : `Individual or teams up to ${r.max}`;
   };
 
-  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["events", "Events"], ["analytics", "Analytics"]];
+  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["events", "Events"], ["analytics", "Analytics"]];
 
   return (
     <main className="registration-admin">
@@ -281,6 +337,7 @@ export default function AdminDashboard() {
                   <div><dt>Payment pending</dt><dd className="ra-warn">{participants.length - paidCount}</dd></div>
                   <div><dt>Event sign-ups</dt><dd>{signups}</dd></div>
                   <div><dt>Colleges</dt><dd>{colleges.length}</dd></div>
+                  <div><dt>Rooms allotted</dt><dd>{accCount("allotted")}{capacity ? <small className="ra-muted"> / {capacity.cap}</small> : null}</dd></div>
                 </dl>
 
                 <section className="registration-admin-entry">
@@ -332,11 +389,62 @@ export default function AdminDashboard() {
                 {!visible.length && !busy && <p className="ra-muted">No participants match these filters.</p>}
                 {visible.length > 0 && (
                   <div className="ra-table-wrap"><table className="ra-table ra-people">
-                    <thead><tr><th>Name</th><th>Login ID</th><th>College</th><th>Degree</th><th>Phone</th><th>Payment</th><th>Events</th><th>Registered</th></tr></thead>
+                    <thead><tr><th>Name</th><th>Login ID</th><th>College</th><th>Degree</th><th>Phone</th><th>Payment</th><th>ID card</th><th>Room</th><th>Events</th><th>Registered</th></tr></thead>
                     <tbody>{visible.map(p => (
                       <PersonRows key={p._id} p={p} open={open === p._id} onToggle={() => setOpen(open === p._id ? null : p._id)}
                         events={events} busy={busy} onDelete={() => void remove(p)} />
                     ))}</tbody>
+                  </table></div>
+                )}
+              </>
+            )}
+
+            {section === "accommodation" && (
+              <>
+                <dl className="registration-admin-stats">
+                  <div><dt>Requested</dt><dd>{roomSeekers.length}</dd></div>
+                  <div><dt>Pending</dt><dd className="ra-warn">{accCount("pending")}</dd></div>
+                  <div><dt>Allotted</dt><dd className="ra-good">{accCount("allotted")}</dd></div>
+                  <div><dt>Cancelled</dt><dd>{accCount("cancelled")}</dd></div>
+                  {capacity && <div><dt>Capacity left</dt><dd>{Math.max(0, capacity.cap - capacity.reserved)}<small className="ra-muted"> of {capacity.cap}</small></dd></div>}
+                </dl>
+                <p className="ra-muted">Rooms can be allotted once a participant has paid. Class 11 and 12 students are not offered accommodation. Capacity limits are edited in the <a href={`${MAIN_SITE}/admin`}>main site admin</a>.</p>
+                <div className="ra-filters">
+                  <label className="ra-grow">Search<input type="search" value={accQuery} onChange={e => setAccQuery(e.target.value)} placeholder="Name, login ID, college, phone or room" /></label>
+                  <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
+                    <option value="requested">All requests</option><option value="pending">Pending</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
+                  </select></label>
+                  <button type="button" onClick={() => void exportAccommodation().catch(() => setMessage("Could not export accommodation."))} disabled={busy || !accVisible.length}>
+                    Export Excel ({accVisible.length})
+                  </button>
+                </div>
+                {!accVisible.length && !busy && <p className="ra-muted">{roomSeekers.length ? "Nobody matches these filters." : "No accommodation requests yet."}</p>}
+                {accVisible.length > 0 && (
+                  <div className="ra-table-wrap"><table className="ra-table ra-acc-table">
+                    <thead><tr><th>Name</th><th>Login ID</th><th>Gender</th><th>College</th><th>Phone</th><th>Payment</th><th>ID card</th><th>Status</th><th>Hostel / room</th><th>Actions</th></tr></thead>
+                    <tbody>{accVisible.map(p => {
+                      const st = accStatus(p);
+                      const canAssign = paid(p) && !isSchool(p);
+                      const room = rooms[p._id] ?? p.accommodation?.location ?? "";
+                      const working = saving === p._id;
+                      return <tr key={p._id}>
+                        <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.gender || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
+                        <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+                        <td>{p.collegeId ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">View</a> : <span className="ra-muted">—</span>}</td>
+                        <td><span className={`ra-badge ${accBadge(st)}`}>{accLabel(st)}</span></td>
+                        <td>{canAssign && st !== "cancelled"
+                          ? <input className="ra-room" aria-label={`Hostel and room for ${p.fullName}`} value={room} maxLength={160}
+                              placeholder="e.g. Hostel 12, Room 204" onChange={e => setRooms(r => ({ ...r, [p._id]: e.target.value }))} />
+                          : <span className={p.accommodation?.location ? "" : "ra-muted"}>{p.accommodation?.location || "—"}</span>}</td>
+                        <td className="ra-actions">
+                          {!canAssign && st !== "cancelled" && <span className="ra-muted">{isSchool(p) ? "Not eligible" : "Awaiting payment"}</span>}
+                          {canAssign && st !== "cancelled" && <button type="button" disabled={working || !room.trim() || (st === "allotted" && room.trim() === (p.accommodation?.location || ""))}
+                            onClick={() => void setAccommodation(p, "allotted")}>{st === "allotted" ? "Update room" : "Allot"}</button>}
+                          {canAssign && st === "cancelled" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Reopen</button>}
+                          {st !== "cancelled" && <button type="button" className="admin-danger" disabled={working} onClick={() => void setAccommodation(p, "cancelled")}>Cancel</button>}
+                        </td>
+                      </tr>;
+                    })}</tbody>
                   </table></div>
                 )}
               </>
@@ -429,12 +537,20 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete }: {
       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
       <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.degree || "—"}</td>
       <td>{p.mobile}</td><td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+      <td>{p.collegeId
+        ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>View</a>
+        : <span className="ra-muted">—</span>}</td>
+      <td>{wantsRoom(p) ? <span className={`ra-badge ${accBadge(accStatus(p))}`}>{accLabel(accStatus(p))}</span> : <span className="ra-muted">—</span>}</td>
       <td>{p.events?.length || 0}</td><td>{day(p.createdAt)}</td>
     </tr>
-    {open && <tr className="ra-detail"><td colSpan={8}>
+    {open && <tr className="ra-detail"><td colSpan={10}>
       <dl className="registration-admin-member-fields">
         {[["Email", p.email], ["WhatsApp", p.whatsapp], ["Gender", p.gender], ["Branch", p.branch]]
           .filter(([, v]) => v).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        <div><dt>Accommodation</dt><dd>{accLabel(accStatus(p))}{p.accommodation?.location ? ` · ${p.accommodation.location}` : ""}</dd></div>
+        <div><dt>College ID card</dt><dd>{p.collegeId
+          ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">Open {p.collegeId.type === "application/pdf" ? "PDF" : "image"}</a>
+          : "Not uploaded yet (it is uploaded at the payment step)"}</dd></div>
         <div><dt>Events</dt><dd>{p.events?.length ? p.events.map(id => {
           const t = teamFor(p, id);
           return `${events[id] || id}${t ? ` (team ${t.teamName})` : ""}`;
