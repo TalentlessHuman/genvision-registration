@@ -17,9 +17,12 @@ const registration = {
 };
 
 describe("participant registration validation", () => {
-  it("requires a Gmail address and rejects malformed or lookalike domains", () => {
+  it("accepts any valid email address and rejects malformed ones", () => {
     expect(registrationSchema.safeParse(registration).success).toBe(true);
-    for (const email of ["bikgmailcom", "name@example.com", "name@gmail.com.example"]) {
+    for (const email of ["name@iitb.ac.in", "first.last@outlook.com", "someone@yahoo.co.in"]) {
+      expect(registrationSchema.safeParse({ ...registration, email }).success).toBe(true);
+    }
+    for (const email of ["bikgmailcom", "name@", "@gmail.com", "name @gmail.com"]) {
       expect(registrationSchema.safeParse({ ...registration, email }).success).toBe(false);
     }
   });
