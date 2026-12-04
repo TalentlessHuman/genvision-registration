@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import PaymentStep, { type Account } from "./PaymentStep";
+import PaymentStep, { type Account, isSchoolStudent, schoolAccommodationMessage } from "./PaymentStep";
 
 type Participant = { aadhaarLast4:string; fullName:string; email:string; mobile:string; whatsapp:string; gender:string; college:string; degree:string; otherDegree:string; branch:string };
 const blank = (): Participant => ({ aadhaarLast4:"", fullName:"", email:"", mobile:"", whatsapp:"", gender:"", college:"", degree:"", otherDegree:"", branch:"" });
@@ -24,7 +24,7 @@ export default function RegistrationForm() {
       setAccount({loginId:data.loginId,temporaryPassword:data.temporaryPassword,fee:data.fee,paymentToken:data.paymentToken});
     } catch(err:any){setMessage(err instanceof TypeError ? "We couldn't reach the server. Please check your internet connection and try again." : (err.message||"Something went wrong on our end. Please try again in a moment."));} finally{setBusy(false);}
   };
-  if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile}/>;
+  if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile} degree={person.degree==="Other" ? person.otherDegree : person.degree}/>;
   return <form className="registration-form" onSubmit={submit}>
     <section className="form-section participation-section">
       <div className="section-head"><div><span className="step">Step 1</span><h2>First, how are you joining us?</h2><p>Going solo or with a team? Either works. Just pick what fits.</p></div><span className="required-note">All fields shown are required</span></div>
@@ -46,7 +46,7 @@ export default function RegistrationForm() {
         <label>WhatsApp number<input required type="tel" value={person.whatsapp} onChange={e=>update("whatsapp",e.target.value)} placeholder="WhatsApp number"/></label>
         <label>Gender<select required value={person.gender} onChange={e=>update("gender",e.target.value)}><option value="">Choose one</option>{["Male","Female","Other","Prefer not to say"].map(x=><option key={x}>{x}</option>)}</select></label>
         <label className="wide">Your college or school<input required value={person.college} onChange={e=>update("college",e.target.value)} placeholder="Full name, as printed on your student ID"/></label>
-        <label>What are you studying?<select required value={person.degree} onChange={e=>update("degree",e.target.value)}><option value="">Choose your degree or class</option>{degrees.map(x=><option key={x}>{x}</option>)}</select></label>
+        <label>What are you studying?<select required value={person.degree} onChange={e=>update("degree",e.target.value)}><option value="">Choose your degree or class</option>{degrees.map(x=><option key={x}>{x}</option>)}</select>{isSchoolStudent(person.degree==="Other" ? person.otherDegree : person.degree) && <small className="field-hint">{schoolAccommodationMessage}</small>}</label>
         <label>Branch or specialization<input required value={person.branch} onChange={e=>update("branch",e.target.value)} placeholder="e.g. Computer Science, Biomedical, Commerce"/></label>
         <label>Last 4 digits of Aadhaar card<input required inputMode="numeric" autoComplete="off" pattern="[0-9]{4}" maxLength={4} value={person.aadhaarLast4} onChange={e=>update("aadhaarLast4",e.target.value.replace(/\D/g,"").slice(0,4))} placeholder="e.g. 0123"/><small className="field-hint">Used to create your login ID.</small></label>
         {person.degree==="Other" && <label className="wide">Which degree or class is that?<input required value={person.otherDegree} onChange={e=>update("otherDegree",e.target.value)} placeholder="Tell us in your own words"/></label>}
