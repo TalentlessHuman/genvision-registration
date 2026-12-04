@@ -124,7 +124,7 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
             <option value="">Select Yes or No</option><option value="yes">Yes</option><option value="no">No</option>
           </select>
         </label>}
-        <label>{school ? "School ID Card" : "College ID Card"}
+        <label>College ID Card
           <input name="collegeId" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required />
           <small>PDF, JPG, PNG or WebP, up to 2 MB.</small>
         </label>
