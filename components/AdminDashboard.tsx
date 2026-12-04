@@ -363,21 +363,39 @@ export default function AdminDashboard() {
                       <div className="ra-head"><span /><button type="button" disabled={!s.registered.length}
                         onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button></div>
                       {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
-                      <div className="ra-teams">
-                        {s.teams.map(t => (
-                          <section className="ra-team" key={t.name}>
-                            <h4>{t.name} <span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? `/${t.size}` : ""}</span></h4>
-                            <ul>{t.members.map(p => <li key={p._id}>{p.fullName} <small>{p.registrationId} · {p.college}</small></li>)}</ul>
-                            {t.requests.length > 0 && <p className="ra-muted">Waiting for the creator to accept: {t.requests.map(p => p.fullName).join(", ")}</p>}
-                          </section>
-                        ))}
-                        {s.solo.length > 0 && (
-                          <section className="ra-team ra-solo">
-                            <h4>{pairing ? "Solo entries — to be paired into teams" : "Individual participants"} <span className="ra-badge">{s.solo.length}</span></h4>
-                            <ul>{s.solo.map(p => <li key={p._id}>{p.fullName} <small>{p.registrationId} · {p.college} · {p.mobile}</small></li>)}</ul>
-                          </section>
-                        )}
-                      </div>
+                      {s.registered.length > 0 && (
+                        <div className="ra-table-wrap"><table className="ra-table ra-event-table">
+                          <thead><tr><th>Team</th><th>Name</th><th>Login ID</th><th>College</th><th>Phone</th><th>Payment</th><th>Role</th></tr></thead>
+                          <tbody>
+                            {s.teams.flatMap(t => {
+                              const rows = [...t.members.map(p => ({ p, role: teamFor(p, id)?.role === "leader" ? "Creator" : "Member" })),
+                                ...t.requests.map(p => ({ p, role: "Requested" }))];
+                              return rows.map(({ p, role }, i) => (
+                                <tr key={`${t.name}-${p._id}`} className={i === 0 ? "ra-group-start" : ""}>
+                                  {i === 0 && <td rowSpan={rows.length} className="ra-group">
+                                    <strong>{t.name}</strong>
+                                    <span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? `/${t.size}` : ""}</span>
+                                  </td>}
+                                  <td>{p.fullName}</td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
+                                  <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+                                  <td>{role === "Requested" ? <span className="ra-badge">Requested</span> : role}</td>
+                                </tr>
+                              ));
+                            })}
+                            {s.solo.map((p, i) => (
+                              <tr key={`solo-${p._id}`} className={i === 0 ? "ra-group-start" : ""}>
+                                {i === 0 && <td rowSpan={s.solo.length} className={`ra-group${pairing ? " ra-solo" : ""}`}>
+                                  <strong>{pairing ? "Solo — to pair" : "Individual"}</strong>
+                                  <span className="ra-badge">{s.solo.length}</span>
+                                </td>}
+                                <td>{p.fullName}</td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
+                                <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+                                <td>{pairing ? "To pair" : "Individual"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table></div>
+                      )}
                     </details>
                   );
                 })}
