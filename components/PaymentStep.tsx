@@ -41,10 +41,11 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [paid, setPaid] = useState(false);
+  const [pausedNote, setPausedNote] = useState<string | null>(null);
   const auth = { "Content-Type": "application/json", Authorization: `Bearer ${account.paymentToken}` };
 
   useEffect(() => {
-    fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); if (c?.baseFee) setBreakdown({ base: c.baseFee, platform: c.platformCharge || 0 }); }).catch(() => {});
+    fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); if (c?.baseFee) setBreakdown({ base: c.baseFee, platform: c.platformCharge || 0 }); setPausedNote(c?.paymentsPaused ? (c.paymentsPausedMessage || "Payments are paused right now. Please check back later.") : null); }).catch(() => {});
   }, []);
 
   const saveDetails = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -77,6 +78,7 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
     try {
       const res = await fetch(`${MAIN_PORTAL_API}/payment/order`, { method: "POST", headers: auth, body: "{}" });
       const order = await res.json().catch(() => ({}));
+      if (order.paymentsPaused) setPausedNote(order.message || "Payments are paused right now. Please check back later.");
       if (!res.ok) throw new Error(order.message || "We couldn't start the payment. Please try again, or pay later from your dashboard.");
       await loadCheckout();
       const checkout = new window.Razorpay({
@@ -134,10 +136,13 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
         </label>
         <button className="primary-btn" disabled={busy}>Continue to payment</button>
       </form>
-    ) : <div className="pay-actions">
-      <button className="primary-btn" disabled={busy} onClick={pay}>{busy ? "Please wait…" : `Pay ₹${fee} now`} <span>↗</span></button>
-      <button className="secondary-btn" disabled={busy} onClick={() => goHome(account.paymentToken)}>Pay later</button>
-    </div>}
+    ) : <>
+      {pausedNote && <div className="paused-note" role="status"><strong>Payments are paused.</strong> {pausedNote} Your registration is saved, and you can pay from your dashboard once payments reopen.</div>}
+      <div className="pay-actions">
+        {!pausedNote && <button className="primary-btn" disabled={busy} onClick={pay}>{busy ? "Please wait…" : `Pay ₹${fee} now`} <span>↗</span></button>}
+        <button className={pausedNote ? "primary-btn" : "secondary-btn"} disabled={busy} onClick={() => goHome(account.paymentToken)}>{pausedNote ? "Go to my dashboard" : "Pay later"}</button>
+      </div>
+    </>}
     {detailsComplete && <p className="privacy-note">Payments are processed securely by Razorpay. Choosing "Pay later" takes you to your dashboard on the Genvision site, where you can pay whenever you're ready.</p>}
   </section>;
 }
