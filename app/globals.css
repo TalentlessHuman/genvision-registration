@@ -227,6 +227,12 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-detail td { background: #f5f8fc; padding: 4px 14px 14px; }
 .ra-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #fff3e0; color: #8a4b00; white-space: nowrap; }
 .ra-badge.ok { background: #e5f5ec; color: #146c3f; }
+.ra-badge.muted { background: #eef1f5; color: #465468; }
+.ra-room { width: 100%; min-width: 170px; padding: 6px 8px; border: 1px solid #c9d2de; border-radius: 8px; font: inherit; }
+.ra-table td.ra-actions { white-space: nowrap; }
+.ra-table td.ra-actions button { margin-right: 6px; }
+.ra-acc-table td:nth-child(5) { white-space: nowrap; }
+.ra-acc-table td { vertical-align: middle; }
 .ra-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 16px 0; }
 .ra-filters label { display: grid; gap: 4px; font-size: .85rem; color: #465468; }
 .ra-filters .ra-grow { flex: 1 1 260px; }
