@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean };
@@ -13,7 +13,7 @@ type Analytics = {
   registrationsByDay: { date: string; value: number }[];
 };
 type Section = "overview" | "participants" | "accommodation" | "events" | "analytics";
-type Capacity = { cap: number; reserved: number } | null;
+type Capacity = AccommodationCapacity | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
 const paymentLabel = (p: Participant) =>
@@ -52,6 +52,7 @@ export default function AdminDashboard() {
   const [accQuery, setAccQuery] = useState("");
   const [rooms, setRooms] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
+  const [capDraft, setCapDraft] = useState<{ male: string; female: string } | null>(null);
   const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsMessage, setAnalyticsMessage] = useState("");
@@ -177,6 +178,29 @@ export default function AdminDashboard() {
       setRooms(r => { const next = { ...r }; delete next[person._id]; return next; });
       setMessage(`${person.fullName}: accommodation ${accLabel(result.accommodation.status).toLowerCase()}${result.accommodation.location ? ` (${result.accommodation.location})` : ""}.`);
       void load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function saveCapacity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!capDraft) return;
+    const male = Number(capDraft.male), female = Number(capDraft.female);
+    if (![male, female].every(n => Number.isInteger(n) && n >= 0)) { setMessage("Enter whole numbers for the male and female room limits."); return; }
+    setSaving("capacity");
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/capacity", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ male, female })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not save the room limits."); return; }
+      setCapacity(result.accommodationCapacity);
+      setCapDraft(null);
+      setMessage(`Room limits saved: ${male} male, ${female} female.`);
     } catch {
       setMessage("Could not reach the server. Refresh before retrying.");
     } finally {
@@ -337,7 +361,7 @@ export default function AdminDashboard() {
                   <div><dt>Payment pending</dt><dd className="ra-warn">{participants.length - paidCount}</dd></div>
                   <div><dt>Event sign-ups</dt><dd>{signups}</dd></div>
                   <div><dt>Colleges</dt><dd>{colleges.length}</dd></div>
-                  <div><dt>Rooms allotted</dt><dd>{accCount("allotted")}{capacity ? <small className="ra-muted"> / {capacity.cap}</small> : null}</dd></div>
+                  <div><dt>Rooms allotted</dt><dd>{accCount("allotted")}{capacity ? <small className="ra-muted"> / {capacity.male.cap + capacity.female.cap}</small> : null}</dd></div>
                 </dl>
 
                 <section className="registration-admin-entry">
@@ -406,9 +430,20 @@ export default function AdminDashboard() {
                   <div><dt>Pending</dt><dd className="ra-warn">{accCount("pending")}</dd></div>
                   <div><dt>Allotted</dt><dd className="ra-good">{accCount("allotted")}</dd></div>
                   <div><dt>Cancelled</dt><dd>{accCount("cancelled")}</dd></div>
-                  {capacity && <div><dt>Capacity left</dt><dd>{Math.max(0, capacity.cap - capacity.reserved)}<small className="ra-muted"> of {capacity.cap}</small></dd></div>}
+                  {capacity && <div><dt>Male rooms left</dt><dd>{Math.max(0, capacity.male.cap - capacity.male.reserved)}<small className="ra-muted"> of {capacity.male.cap}</small></dd></div>}
+                  {capacity && <div><dt>Female rooms left</dt><dd>{Math.max(0, capacity.female.cap - capacity.female.reserved)}<small className="ra-muted"> of {capacity.female.cap}</small></dd></div>}
                 </dl>
-                <p className="ra-muted">Rooms can be allotted once a participant has paid. Class 11 and 12 students are not offered accommodation. Capacity limits are edited in the <a href={`${MAIN_SITE}/admin`}>main site admin</a>.</p>
+                <p className="ra-muted">Rooms can be allotted once a participant has paid. Class 11 and 12 students are not offered accommodation.</p>
+                {capacity && <form className="ra-capacity" onSubmit={saveCapacity}>
+                  <strong>Room limits</strong>
+                  <label>Male<input type="number" min={capacity.male.reserved} step={1} required value={capDraft?.male ?? String(capacity.male.cap)}
+                    onChange={e => setCapDraft({ male: e.target.value, female: capDraft?.female ?? String(capacity.female.cap) })} /></label>
+                  <label>Female<input type="number" min={capacity.female.reserved} step={1} required value={capDraft?.female ?? String(capacity.female.cap)}
+                    onChange={e => setCapDraft({ male: capDraft?.male ?? String(capacity.male.cap), female: e.target.value })} /></label>
+                  <button type="submit" disabled={!capDraft || saving === "capacity"}>{saving === "capacity" ? "Saving…" : "Save limits"}</button>
+                  {capDraft && <button type="button" onClick={() => setCapDraft(null)}>Reset</button>}
+                  <span className="ra-muted">Taken: {capacity.male.reserved} male, {capacity.female.reserved} female. A limit can't go below the rooms already taken.</span>
+                </form>}
                 <div className="ra-filters">
                   <label className="ra-grow">Search<input type="search" value={accQuery} onChange={e => setAccQuery(e.target.value)} placeholder="Name, login ID, college, phone or room" /></label>
                   <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
