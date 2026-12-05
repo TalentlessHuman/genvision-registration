@@ -68,6 +68,7 @@ export default function AdminDashboard() {
   const [mailGender, setMailGender] = useState("all");
   const [mailSubject, setMailSubject] = useState("");
   const [mailBody, setMailBody] = useState("");
+  const [sign, setSign] = useSignature();
   const [mailJob, setMailJob] = useState<EmailJob | null>(null);
   const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
@@ -273,7 +274,7 @@ export default function AdminDashboard() {
     try {
       const response = await fetch("/api/registrations/email", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: recipients.map(p => p._id), subject, message: body })
+        body: JSON.stringify({ ids: recipients.map(p => p._id), subject, message: body, signName: sign.name, signRole: sign.role })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setMessage(result.error || "Could not send the email."); return; }
@@ -711,7 +712,11 @@ export default function AdminDashboard() {
                   <label>Subject<input value={mailSubject} maxLength={200} required onChange={e => setMailSubject(e.target.value)} placeholder="e.g. Hostel check-in details" /></label>
                   <label>Message<textarea value={mailBody} maxLength={10000} required rows={9} onChange={e => setMailBody(e.target.value)}
                     placeholder={"Write your message here. Leave a blank line between paragraphs."} /></label>
-                  <p className="ra-muted">Each email starts with "Dear &lt;name&gt;," and ends with "Genvision 2027 Team". Links are sent as plain text.</p>
+                  <div className="ra-sign">
+                    <label>Your name<input value={sign.name} maxLength={80} onChange={e => setSign({ ...sign, name: e.target.value })} placeholder="e.g. Ravi Kumawat" /></label>
+                    <label>Your role<input value={sign.role} maxLength={80} onChange={e => setSign({ ...sign, role: e.target.value })} placeholder="e.g. Overall Coordinator Genvision'27" /></label>
+                  </div>
+                  <p className="ra-muted">Each email starts with "Dear &lt;name&gt;," and ends with "Regards," your name and role (or "Genvision 2027 Team" if left blank), the Symbiotek logo and "Symbiotek Council 2026-27, Biosciences and Bioengineering Dept., IIT Bombay." Links are sent as plain text.</p>
                   <div className="ra-mail-actions">
                     <button type="submit" className="ra-send" disabled={!recipients.length || !mailSubject.trim() || !mailBody.trim() || saving === "email" || mailJob?.status === "sending"}>
                       {saving === "email" ? "Starting…" : `Send to ${recipients.length} ${recipients.length === 1 ? "person" : "people"}`}</button>
@@ -852,6 +857,19 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete, confirming, onC
   </>;
 }
 
+// Sender name and role for the email sign-off, remembered in this browser.
+function useSignature(): [{ name: string; role: string }, (next: { name: string; role: string }) => void] {
+  const [sign, setSignState] = useState({ name: "", role: "" });
+  useEffect(() => {
+    try { const saved = JSON.parse(localStorage.getItem("gv_mail_sign") || "null"); if (saved) setSignState({ name: String(saved.name || ""), role: String(saved.role || "") }); } catch { /* ignore */ }
+  }, []);
+  const setSign = (next: { name: string; role: string }) => {
+    setSignState(next);
+    try { localStorage.setItem("gv_mail_sign", JSON.stringify(next)); } catch { /* ignore */ }
+  };
+  return [sign, setSign];
+}
+
 // Sends one email to a single participant (same mail service and signature as the email centre).
 function PersonEmail({ p }: { p: Participant }) {
   const [open, setOpen] = useState(false);
@@ -860,6 +878,7 @@ function PersonEmail({ p }: { p: Participant }) {
   const [job, setJob] = useState<EmailJob | null>(null);
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState("");
+  const [sign, setSign] = useSignature();
 
   useEffect(() => {
     if (!job || job.status !== "sending") return;
@@ -883,7 +902,7 @@ function PersonEmail({ p }: { p: Participant }) {
     setSending(true); setNote(""); setJob(null);
     try {
       const response = await fetch("/api/registrations/email", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [p._id], subject: s, message: m })
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [p._id], subject: s, message: m, signName: sign.name, signRole: sign.role })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setNote(result.error || "Could not send the email."); return; }
@@ -904,9 +923,13 @@ function PersonEmail({ p }: { p: Participant }) {
     {status && <span className="ra-muted" role="status"> {status}</span>}
   </div>;
   return <form className="ra-mail-compose ra-person-mail" onSubmit={send}>
-    <p className="ra-muted">To {p.fullName} &lt;{p.email}&gt;. It starts with “Dear {p.fullName},” and ends with “Genvision 2027 Team”.</p>
+    <p className="ra-muted">To {p.fullName} &lt;{p.email}&gt;. It starts with “Dear {p.fullName},” and ends with your sign-off, the Symbiotek logo and council line.</p>
     <label>Subject<input value={subject} maxLength={200} required onChange={e => setSubject(e.target.value)} /></label>
     <label>Message<textarea value={body} maxLength={10000} required rows={6} onChange={e => setBody(e.target.value)} /></label>
+    <div className="ra-sign">
+      <label>Your name<input value={sign.name} maxLength={80} onChange={e => setSign({ ...sign, name: e.target.value })} placeholder="e.g. Ravi Kumawat" /></label>
+      <label>Your role<input value={sign.role} maxLength={80} onChange={e => setSign({ ...sign, role: e.target.value })} placeholder="e.g. Overall Coordinator Genvision'27" /></label>
+    </div>
     <div className="ra-person-mail-actions">
       <button type="submit" disabled={sending || job?.status === "sending" || !subject.trim() || !body.trim()}>{sending || job?.status === "sending" ? "Sending…" : "Send email"}</button>
       <button type="button" onClick={() => { setOpen(false); }}>Close</button>
