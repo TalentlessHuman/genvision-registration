@@ -292,3 +292,7 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-sign { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 700px) { .ra-sign { grid-template-columns: 1fr; } }
 .ra-table td.ra-when { white-space: nowrap; }
+.ra-email-log { margin-top: 18px; }
+.ra-badge.bad { background: #fde8e8; color: #9b1c1c; }
+.ra-badge.warn { background: #fff3e0; color: #8a4b00; }
+.ra-badge.neutral { background: #eef1f5; color: #3b4656; }
