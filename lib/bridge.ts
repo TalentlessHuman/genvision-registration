@@ -157,8 +157,8 @@ async function emailRequest(path: string, init: RequestInit = {}) {
 }
 
 // Starts sending an email to the chosen participants; the main site sends in the background.
-export const startEmail = (ids: string[], subject: string, message: string) =>
-  emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message }) });
+export const startEmail = (ids: string[], subject: string, message: string, signName = "", signRole = "") =>
+  emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message, signName, signRole }) });
 export const getEmailJob = (id: string) => emailRequest(`/${encodeURIComponent(id)}`);
 
 // Pauses or resumes new registrations (account sign-ups) on the main site.
