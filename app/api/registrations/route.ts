@@ -41,11 +41,11 @@ export async function GET(req: NextRequest) {
   const admin = await getAdmin();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const { participants, events, eventRules, accommodationCapacity, payments } = await getParticipants();
+    const { participants, events, eventRules, accommodationCapacity, payments, registrations } = await getParticipants();
     const q = req.nextUrl.searchParams.get("q")?.trim().toLowerCase();
     const people = q ? participants.filter(p => [p.fullName, p.email, p.college, p.degree, p.branch, p.registrationId]
       .some(value => value?.toLowerCase().includes(q))) : participants;
-    return NextResponse.json({ participants: people, events, eventRules: eventRules || {}, accommodationCapacity: accommodationCapacity || null, payments: payments || null });
+    return NextResponse.json({ participants: people, events, eventRules: eventRules || {}, accommodationCapacity: accommodationCapacity || null, payments: payments || null, registrations: registrations || null });
   } catch (error) {
     console.error("Registration fetch failed", error);
     return NextResponse.json({ error: "Unable to load registrations" }, { status: 500 });
