@@ -156,6 +156,25 @@ async function emailRequest(path: string, init: RequestInit = {}) {
   return data.job as EmailJob;
 }
 
+export type EmailLogRow = { messageId: string; email: string; subject: string; sentAt: string; status: string; reason: string; events: { event: string; date: string }[] };
+// Brevo delivery log for the past few days (one row per email), fetched through the main site.
+export async function getEmailLog(days: number, email: string): Promise<{ days: number; rows: EmailLogRow[] }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The email service is unavailable.", 503);
+  const query = new URLSearchParams({ days: String(days), ...(email && { email }) });
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/email-log?${query}`, {
+      headers: { "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The email service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) throw new BridgeError(data.message || "Could not load the email log.", response.status === 503 ? 503 : 502);
+  return data;
+}
+
 // Starts sending an email to the chosen participants; the main site sends in the background.
 export const startEmail = (ids: string[], subject: string, message: string, signName = "", signRole = "") =>
   emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message, signName, signRole }) });
