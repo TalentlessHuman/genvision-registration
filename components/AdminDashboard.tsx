@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean };
@@ -731,6 +731,7 @@ export default function AdminDashboard() {
                     {!!mailJob.errors?.length && <p className="ra-muted">Reason: {mailJob.errors.join(" · ")}</p>}
                   </div>}
                 </form>
+                <EmailLog participants={participants} />
               </>
             )}
 
@@ -939,4 +940,75 @@ function PersonEmail({ p }: { p: Participant }) {
       {status && <span className="ra-muted" role="status">{status}</span>}
     </div>
   </form>;
+}
+
+// Email log: what the mail service (Brevo) did with each email in the last few days.
+const LOG_LABELS: Record<string, [string, string]> = {
+  requests: ["Sent", "neutral"], deferred: ["Delayed", "warn"], delivered: ["Delivered", "ok"], opened: ["Opened", "ok"], loadedByProxy: ["Opened", "ok"],
+  clicks: ["Clicked", "ok"], unsubscribed: ["Unsubscribed", "warn"], softBounces: ["Soft bounce", "bad"], hardBounces: ["Bounced", "bad"],
+  bounces: ["Bounced", "bad"], invalid: ["Invalid address", "bad"], blocked: ["Blocked", "bad"], spam: ["Marked spam", "bad"], error: ["Error", "bad"]
+};
+const logWhen = (value: string) => new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+
+function EmailLog({ participants }: { participants: Participant[] }) {
+  const [days, setDays] = useState(7);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [rows, setRows] = useState<EmailLogRow[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const names = useMemo(() => new Map(participants.map(p => [p.email.toLowerCase(), p.fullName])), [participants]);
+
+  async function load(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    setLoading(true); setError("");
+    try {
+      const query = new URLSearchParams({ days: String(days), ...(search.includes("@") && { email: search.trim() }) });
+      const response = await fetch(`/api/registrations/email-log?${query}`);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(result.error || "Could not load the email log."); return; }
+      setRows(result.rows || []);
+    } catch {
+      setError("Could not reach the server.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const q = search.trim().toLowerCase();
+  const shown = (rows || []).filter(r => {
+    const [, tone] = LOG_LABELS[r.status] || ["", ""];
+    const matches = !q || r.email.toLowerCase().includes(q) || (r.subject || "").toLowerCase().includes(q) || (names.get(r.email.toLowerCase()) || "").toLowerCase().includes(q);
+    return matches && (status === "all" || (status === "problem" ? tone === "bad" || tone === "warn" : tone !== "bad"));
+  });
+
+  return <section className="registration-admin-entry ra-email-log">
+    <div className="ra-head"><h3>Email log</h3>{rows && <span className="ra-muted">{shown.length} of {rows.length} emails</span>}</div>
+    <p className="ra-muted">What the mail service did with each email the sites sent (welcome, password reset, single and mass emails). Emails the mail service refused outright, such as when the mail settings were wrong, do not appear here.</p>
+    <form className="ra-filters" onSubmit={load}>
+      <label className="ra-grow">Search<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Name, email or subject" /></label>
+      <label>Period<select value={days} onChange={e => setDays(Number(e.target.value))}>
+        <option value={1}>Last 24 hours</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option>
+      </select></label>
+      <label>Status<select value={status} onChange={e => setStatus(e.target.value)}>
+        <option value="all">All</option><option value="ok">Sent or delivered</option><option value="problem">Problems only</option>
+      </select></label>
+      <button type="submit" disabled={loading}>{loading ? "Loading…" : rows ? "Refresh" : "Load email log"}</button>
+    </form>
+    {error && <p role="alert" className="ra-muted">{error}</p>}
+    {rows && !shown.length && <p className="ra-muted">No emails match.</p>}
+    {shown.length > 0 && <div className="ra-table-wrap"><table className="ra-table">
+      <thead><tr><th>Sent</th><th>To</th><th>Subject</th><th>Status</th></tr></thead>
+      <tbody>{shown.map(r => {
+        const [label, tone] = LOG_LABELS[r.status] || [r.status, ""];
+        const name = names.get(r.email.toLowerCase());
+        return <tr key={r.messageId}>
+          <td className="ra-when">{logWhen(r.sentAt)}</td>
+          <td>{name ? <><strong>{name}</strong><br /><small className="ra-muted">{r.email}</small></> : r.email}</td>
+          <td>{r.subject || <span className="ra-muted">—</span>}</td>
+          <td><span className={`ra-badge ${tone}`}>{label}</span>{r.reason && <><br /><small className="ra-muted">{r.reason}</small></>}</td>
+        </tr>;
+      })}</tbody>
+    </table></div>}
+  </section>;
 }
