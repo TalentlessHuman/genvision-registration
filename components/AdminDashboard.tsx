@@ -18,6 +18,7 @@ type Capacity = AccommodationCapacity | null;
 const paid = (p: Participant) => p.paymentStatus === "paid";
 const paymentLabel = (p: Participant) =>
   ({ paid: "Paid", created: "Pending", failed: "Failed" } as Record<string, string>)[p.paymentStatus || ""] || "Unpaid";
+const methodLabel = (p: Participant) => ({ razorpay: "Razorpay", cash: "Cash" } as Record<string, string>)[p.payment?.method || ""] || "";
 const accStatus = (p: Participant): AccommodationStatus => p.accommodation?.status || "not_requested";
 const wantsRoom = (p: Participant) => !!p.accommodation?.requested || accStatus(p) !== "not_requested";
 const accLabel = (s: AccommodationStatus) => ({ not_requested: "Not requested", pending: "Pending", allotted: "Allotted", cancelled: "Cancelled" })[s];
@@ -345,7 +346,7 @@ export default function AdminDashboard() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = participants.filter(p =>
-      (!q || [p.fullName, p.email, p.college, p.registrationId, p.mobile].some(v => v?.toLowerCase().includes(q)))
+      (!q || [p.fullName, p.email, p.college, p.registrationId, p.mobile, p.payment?.transactionId, p.payment?.orderId].some(v => v?.toLowerCase().includes(q)))
       && (payment === "all" || (payment === "paid" ? paid(p) : !paid(p)))
       && (degree === "all" || p.degree?.trim() === degree));
     const by = {
@@ -367,6 +368,8 @@ export default function AdminDashboard() {
   const exportParticipants = () => exportSheet(visible.map(p => ({
     Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile, WhatsApp: p.whatsapp || "",
     College: p.college, Degree: p.degree || "", Branch: p.branch || "", Gender: p.gender || "", Payment: paymentLabel(p),
+    "Paid via": methodLabel(p), "Transaction ID": p.payment?.transactionId || "", "Razorpay order ID": p.payment?.orderId || "",
+    "Amount (₹)": paid(p) ? p.payment?.amount ?? "" : "", "Paid on": p.payment?.paidAt ? new Date(p.payment.paidAt).toLocaleString("en-IN") : "", Receipt: p.payment?.receipt || "",
     Accommodation: accLabel(accStatus(p)), Room: p.accommodation?.location || "", "College ID card": p.collegeId ? "Uploaded" : "Not uploaded",
     Events: (p.events || []).map(id => events[id] || id).join(", "), Registered: day(p.createdAt)
   })), "Participants", "genvision-participants.xlsx");
@@ -498,7 +501,7 @@ export default function AdminDashboard() {
             {section === "participants" && (
               <>
                 <div className="ra-filters">
-                  <label className="ra-grow">Search<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, login ID, email, phone or college" /></label>
+                  <label className="ra-grow">Search<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, login ID, email, phone, college or transaction ID" /></label>
                   <label>Payment<select value={payment} onChange={e => setPayment(e.target.value as typeof payment)}>
                     <option value="all">All</option><option value="paid">Paid</option><option value="unpaid">Not paid</option>
                   </select></label>
@@ -725,7 +728,8 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete }: {
     <tr className={`ra-row${open ? " open" : ""}`} onClick={onToggle} tabIndex={0} aria-expanded={open}
       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
       <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.degree || "—"}</td>
-      <td>{p.mobile}</td><td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+      <td>{p.mobile}</td><td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
+        {p.payment?.transactionId && <><br /><small className="ra-muted ra-txn" title="Razorpay transaction ID">{p.payment.transactionId}</small></>}</td>
       <td>{p.collegeId
         ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>View</a>
         : <span className="ra-muted">—</span>}</td>
@@ -736,6 +740,13 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete }: {
       <dl className="registration-admin-member-fields">
         {[["Email", p.email], ["WhatsApp", p.whatsapp], ["Gender", p.gender], ["Branch", p.branch]]
           .filter(([, v]) => v).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        {paid(p) && <div><dt>Payment</dt><dd>
+          {methodLabel(p) || "Paid"}{p.payment?.amount ? ` · ₹${p.payment.amount}` : ""}{p.payment?.paidAt ? ` · ${new Date(p.payment.paidAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}
+          {p.payment?.receipt ? <><br /><span className="ra-muted">Receipt {p.payment.receipt}</span></> : null}
+        </dd></div>}
+        {p.payment?.transactionId && <div><dt>Razorpay transaction ID</dt><dd><code className="ra-txn">{p.payment.transactionId}</code>{" "}
+          <button type="button" className="ra-copy" onClick={() => void navigator.clipboard?.writeText(p.payment!.transactionId)}>Copy</button></dd></div>}
+        {p.payment?.orderId && <div><dt>Razorpay order ID</dt><dd><code className="ra-txn">{p.payment.orderId}</code></dd></div>}
         <div><dt>Accommodation</dt><dd>{accLabel(accStatus(p))}{p.accommodation?.location ? ` · ${p.accommodation.location}` : ""}</dd></div>
         <div><dt>College ID card</dt><dd>{p.collegeId
           ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">Open {p.collegeId.type === "application/pdf" ? "PDF" : "image"}</a>
