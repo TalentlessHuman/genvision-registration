@@ -47,7 +47,7 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
   return data as CreatedAccount;
 }
 
-export type AccommodationStatus = "not_requested" | "pending" | "allotted" | "cancelled";
+export type AccommodationStatus = "not_requested" | "pending" | "waitlisted" | "allotted" | "cancelled";
 export type PaymentInfo = { method: string; transactionId: string; orderId: string; amount: number | null; paidAt: string | null; receipt: string };
 export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string };
 export type RoomCount = { cap: number; reserved: number };
@@ -96,7 +96,7 @@ export async function deleteParticipant(id: string) {
 
 // Updates a participant's accommodation on the main site, which enforces the rules
 // (payment confirmed, no school students, capacity limits) and returns a readable reason.
-export async function updateAccommodation(id: string, status: "pending" | "allotted" | "cancelled", location: string): Promise<Accommodation> {
+export async function updateAccommodation(id: string, status: "pending" | "waitlisted" | "allotted" | "cancelled", location: string): Promise<Accommodation> {
   const secret = process.env.REGISTRATION_BRIDGE_SECRET;
   if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
   let response: Response;
