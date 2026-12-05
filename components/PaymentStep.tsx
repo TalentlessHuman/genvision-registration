@@ -125,11 +125,12 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
         {school ? <>
           <input type="hidden" name="accommodationRequested" value="no" />
           <p className="field-hint">{schoolAccommodationMessage}</p>
-        </> : <label>I'd like accommodation (subject to availability).
+        </> : <><label>Accommodation (only for outstation students, subject to availability)
           <select name="accommodationRequested" required>
-            <option value="">Select Yes or No</option><option value="yes">Yes</option><option value="no">No</option>
+            <option value="">Select Yes or No</option><option value="yes">Yes, I'm an outstation student and need accommodation</option><option value="no">No</option>
           </select>
-        </label>}
+        </label>
+        <p className="field-hint">Accommodation is offered only to outstation students (studying outside Mumbai), subject to availability.</p></>}
         <label>College ID Card
           <input name="collegeId" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required />
           <small>PDF, JPG, PNG or WebP, up to 2 MB.</small>
