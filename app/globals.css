@@ -228,6 +228,8 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .8rem; font-weight: 600; background: #fff3e0; color: #8a4b00; white-space: nowrap; }
 .ra-badge.ok { background: #e5f5ec; color: #146c3f; }
 .ra-badge.muted { background: #eef1f5; color: #465468; }
+.ra-txn { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; word-break: break-all; }
+.ra-copy { margin-left: 6px; padding: 2px 8px; font-size: .78rem; }
 .ra-mail-events { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0 4px; padding: 0; border: 0; }
 .ra-mail-events legend { width: 100%; margin-bottom: 6px; font-size: .85rem; color: #465468; }
 .ra-mail-events label { display: inline-flex; align-items: center; gap: 6px; }
