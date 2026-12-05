@@ -14,16 +14,18 @@ const fail = (error: unknown) => {
 export async function POST(req: NextRequest) {
   const admin = await getAdmin();
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  let body: { ids?: unknown; subject?: unknown; message?: unknown };
+  let body: { ids?: unknown; subject?: unknown; message?: unknown; signName?: unknown; signRole?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const ids = Array.isArray(body?.ids) ? body.ids.filter((id): id is string => typeof id === "string" && /^[a-f\d]{24}$/i.test(id)) : [];
   const subject = typeof body?.subject === "string" ? body.subject.trim() : "";
   const message = typeof body?.message === "string" ? body.message.trim() : "";
+  const signName = typeof body?.signName === "string" ? body.signName.trim().slice(0, 80) : "";
+  const signRole = typeof body?.signRole === "string" ? body.signRole.trim().slice(0, 80) : "";
   if (!ids.length) return NextResponse.json({ error: "Choose at least one recipient." }, { status: 400 });
   if (!subject || subject.length > 200) return NextResponse.json({ error: "Enter a subject of up to 200 characters." }, { status: 400 });
   if (!message || message.length > 10000) return NextResponse.json({ error: "Enter a message of up to 10,000 characters." }, { status: 400 });
   try {
-    const job = await startEmail(ids, subject, message);
+    const job = await startEmail(ids, subject, message, signName, signRole);
     console.info(`Email "${subject}" to ${job.total} participants started by ${admin.email}`);
     return NextResponse.json({ job }, { status: 202 });
   } catch (error) { return fail(error); }
