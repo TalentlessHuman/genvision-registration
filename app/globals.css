@@ -287,3 +287,5 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-confirm-pay { margin-top: 6px; padding: 3px 10px; font-size: .78rem; white-space: nowrap; }
 .ra-gender-table { margin: 0 0 12px; }
 .ra-gender-table tr.ra-total td { font-weight: 700; border-top: 2px solid #d8dee7; }
+.ra-person-mail { margin: 4px 0 14px; }
+.ra-person-mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
