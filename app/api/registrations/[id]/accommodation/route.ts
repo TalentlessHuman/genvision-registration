@@ -12,7 +12,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   let body: { status?: unknown; location?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const status = body?.status;
-  if (status !== "pending" && status !== "allotted" && status !== "cancelled") {
+  if (status !== "pending" && status !== "waitlisted" && status !== "allotted" && status !== "cancelled") {
     return NextResponse.json({ error: "Choose a valid accommodation status." }, { status: 400 });
   }
   const location = typeof body.location === "string" ? body.location.trim().slice(0, 160) : "";
