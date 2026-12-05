@@ -47,7 +47,7 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
   return data as CreatedAccount;
 }
 
-export type AccommodationStatus = "not_requested" | "pending" | "waitlisted" | "allotted" | "cancelled";
+export type AccommodationStatus = "not_requested" | "awaiting_payment" | "pending" | "waitlisted" | "allotted" | "cancelled";
 export type PaymentInfo = { method: string; transactionId: string; orderId: string; amount: number | null; paidAt: string | null; receipt: string };
 export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string };
 export type RoomCount = { cap: number; reserved: number };
