@@ -291,3 +291,4 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-person-mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ra-sign { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 700px) { .ra-sign { grid-template-columns: 1fr; } }
+.ra-table td.ra-when { white-space: nowrap; }
