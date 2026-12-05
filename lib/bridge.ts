@@ -135,7 +135,7 @@ export async function confirmRazorpayPayment(id: string): Promise<{ transactionI
   return { transactionId: data.participant?.razorpayPaymentId || "", orderId: data.participant?.razorpayOrderId || "" };
 }
 
-export type EmailJob = { id: string; subject: string; total: number; sent: number; failed: number; failedEmails: string[]; status: "sending" | "done" | "failed"; startedAt: string; finishedAt: string | null };
+export type EmailJob = { id: string; subject: string; total: number; sent: number; failed: number; failedEmails: string[]; errors?: string[]; status: "sending" | "done" | "failed"; startedAt: string; finishedAt: string | null };
 
 async function emailRequest(path: string, init: RequestInit = {}) {
   const secret = process.env.REGISTRATION_BRIDGE_SECRET;
