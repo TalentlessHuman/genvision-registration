@@ -726,6 +726,7 @@ export default function AdminDashboard() {
                     &ldquo;{mailJob.subject}&rdquo;: {mailJob.sent} of {mailJob.total} sent{mailJob.failed ? `, ${mailJob.failed} failed` : ""}.
                     <meter min={0} max={mailJob.total} value={mailJob.sent + mailJob.failed} aria-label="Sending progress" />
                     {mailJob.failedEmails.length > 0 && <p className="ra-muted">Not delivered: {mailJob.failedEmails.join(", ")}</p>}
+                    {!!mailJob.errors?.length && <p className="ra-muted">Reason: {mailJob.errors.join(" · ")}</p>}
                   </div>}
                 </form>
               </>
@@ -915,7 +916,7 @@ function PersonEmail({ p }: { p: Participant }) {
   }
 
   const status = job?.status === "sending" ? "Sending…"
-    : job?.status === "done" ? (job.sent > 0 ? `Email sent to ${p.email}.` : `The email to ${p.email} could not be delivered.`)
+    : job?.status === "done" ? (job.sent > 0 ? `Email sent to ${p.email}.` : `The email to ${p.email} could not be delivered.${job.errors?.[0] ? ` Reason: ${job.errors[0].replace(`${p.email}: `, "")}` : ""}`)
     : job?.status === "failed" ? "Could not confirm whether the email was sent." : note;
 
   if (!open) return <div className="ra-person-mail">
