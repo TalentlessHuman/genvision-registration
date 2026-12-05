@@ -40,7 +40,8 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
   const data = await res.json().catch(() => ({} as any));
   if (!res.ok) {
     if (res.status === 401) console.error("Main site rejected the bridge secret. Check REGISTRATION_BRIDGE_SECRET on both services.");
-    const safe = res.status === 400 || res.status === 409;
+    // 503 with registrationsPaused: an admin has paused new registrations; pass their note on to the student.
+    const safe = res.status === 400 || res.status === 409 || (res.status === 503 && data.registrationsPaused === true);
     throw new BridgeError(safe && data.message ? data.message : "Something went wrong on our end and your registration didn't go through. Please try again in a moment.", safe ? res.status : 502);
   }
   return data as CreatedAccount;
@@ -52,6 +53,7 @@ export type Accommodation = { requested: boolean; status: AccommodationStatus; l
 export type RoomCount = { cap: number; reserved: number };
 export type AccommodationCapacity = { male: RoomCount; female: RoomCount };
 export type PaymentsState = { paused: boolean; message: string };
+export type RegistrationsState = { paused: boolean; message: string };
 
 export type Participant = {
   _id: string; fullName: string; email: string; mobile: string; whatsapp?: string;
@@ -82,6 +84,7 @@ export async function getParticipants(): Promise<{
   eventRules?: Record<string, { min: number; max: number; active?: boolean }>;
   accommodationCapacity?: AccommodationCapacity;
   payments?: PaymentsState;
+  registrations?: RegistrationsState;
 }> {
   const response = await participantRequest();
   return response.json();
@@ -157,6 +160,27 @@ async function emailRequest(path: string, init: RequestInit = {}) {
 export const startEmail = (ids: string[], subject: string, message: string) =>
   emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message }) });
 export const getEmailJob = (id: string) => emailRequest(`/${encodeURIComponent(id)}`);
+
+// Pauses or resumes new registrations (account sign-ups) on the main site.
+export async function setRegistrations(state: { paused: boolean; message?: string }): Promise<RegistrationsState> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/registrations-state`, {
+      method: "PUT", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify(state), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = response.status === 400;
+    throw new BridgeError(safe && data.message ? data.message : "Could not update registrations.", safe ? 400 : 502);
+  }
+  return data.registrations;
+}
 
 // Pauses or resumes new payments on the main site (in-progress payments can still be confirmed).
 export async function setPayments(state: { paused: boolean; message?: string }): Promise<PaymentsState> {
