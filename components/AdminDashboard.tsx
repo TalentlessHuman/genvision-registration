@@ -27,7 +27,9 @@ const accLabel = (s: AccommodationStatus) => ({ not_requested: "Not requested", 
 const accBadge = (s: AccommodationStatus) => s === "allotted" ? "ok" : s === "cancelled" ? "muted" : "";
 const isSchool = (p: Participant) => /^(class|std\.?|grade)?\s*1[12](th)?$/i.test(String(p.degree || "").trim());
 const idCardUrl = (p: Participant) => `/api/registrations/${encodeURIComponent(p._id)}/college-id`;
-const day = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const day = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+// Registration time in India time, e.g. "2:05 pm".
+const clock = (value: string) => new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 // Accepted event team of a participant (join requests stay "pending" until the team creator accepts).
 const teamFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status !== "pending");
 const requestFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status === "pending");
@@ -425,7 +427,7 @@ export default function AdminDashboard() {
     "Paid via": methodLabel(p), "Transaction ID": p.payment?.transactionId || "", "Razorpay order ID": p.payment?.orderId || "",
     "Amount (₹)": paid(p) ? p.payment?.amount ?? "" : "", "Paid on": p.payment?.paidAt ? new Date(p.payment.paidAt).toLocaleString("en-IN") : "", Receipt: p.payment?.receipt || "",
     Accommodation: accLabel(accStatus(p)), Room: p.accommodation?.location || "", "College ID card": p.collegeId ? "Uploaded" : "Not uploaded",
-    Events: (p.events || []).map(id => events[id] || id).join(", "), Registered: day(p.createdAt)
+    Events: (p.events || []).map(id => events[id] || id).join(", "), Registered: `${day(p.createdAt)}, ${clock(p.createdAt)}`
   })), "Participants", "genvision-participants.xlsx");
 
   const exportAccommodation = () => exportSheet(accVisible.map(p => ({
@@ -561,7 +563,7 @@ export default function AdminDashboard() {
                     {!participants.length && <p className="ra-muted">No registrations yet.</p>}
                     <ul className="ra-latest">
                       {[...participants].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6).map(p => (
-                        <li key={p._id}><span><strong>{p.fullName}</strong><small>{p.college}</small></span>
+                        <li key={p._id}><span><strong>{p.fullName}</strong><small>{p.college} · {day(p.createdAt)}, {clock(p.createdAt)}</small></span>
                           <span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></li>
                       ))}
                     </ul>
@@ -829,7 +831,7 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete, confirming, onC
         ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>View</a>
         : <span className="ra-muted">—</span>}</td>
       <td>{wantsRoom(p) ? <span className={`ra-badge ${accBadge(accStatus(p))}`}>{accLabel(accStatus(p))}</span> : <span className="ra-muted">—</span>}</td>
-      <td>{p.events?.length || 0}</td><td>{day(p.createdAt)}</td>
+      <td>{p.events?.length || 0}</td><td className="ra-when">{day(p.createdAt)}<br /><small className="ra-muted">{clock(p.createdAt)}</small></td>
     </tr>
     {open && <tr className="ra-detail"><td colSpan={10}>
       <dl className="registration-admin-member-fields">
