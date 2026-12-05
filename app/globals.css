@@ -296,3 +296,6 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-badge.bad { background: #fde8e8; color: #9b1c1c; }
 .ra-badge.warn { background: #fff3e0; color: #8a4b00; }
 .ra-badge.neutral { background: #eef1f5; color: #3b4656; }
+.ra-team-maker { margin: 8px 0 12px; }
+.ra-team-pick { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ra-team-remove { margin-left: 8px; padding: 2px 8px; font-size: .78rem; }
