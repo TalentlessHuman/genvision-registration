@@ -26,7 +26,7 @@ export default function RegistrationForm() {
       setAccount({loginId:data.loginId,temporaryPassword:data.temporaryPassword,fee:data.fee,paymentToken:data.paymentToken});
     } catch(err:any){setMessage(err instanceof TypeError ? "We couldn't reach the server. Please check your internet connection and try again." : (err.message||"Something went wrong on our end. Please try again in a moment."));} finally{setBusy(false);}
   };
-  if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile} degree={person.degree==="Other" ? person.otherDegree : person.degree}/>;
+  if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile} gender={person.gender} degree={person.degree==="Other" ? person.otherDegree : person.degree}/>;
   if(closedNote) return <section className="form-section">
     <div className="paused-note" role="status"><strong>Registrations are paused.</strong> {closedNote}</div>
     <p>Already registered? <a href={`${MAIN_SITE}/participant`}>Open your participant dashboard</a> to log in, pay and sign up for events.</p>
