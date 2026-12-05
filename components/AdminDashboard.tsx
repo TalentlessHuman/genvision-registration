@@ -846,7 +846,71 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete, confirming, onC
           return `${events[id] || id}${t ? ` (team ${t.teamName})` : ""}`;
         }).join(", ") : "None yet"}</dd></div>
       </dl>
+      <PersonEmail p={p} />
       <button type="button" className="admin-danger" disabled={busy} onClick={onDelete}>Delete participant</button>
     </td></tr>}
   </>;
+}
+
+// Sends one email to a single participant (same mail service and signature as the email centre).
+function PersonEmail({ p }: { p: Participant }) {
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [job, setJob] = useState<EmailJob | null>(null);
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!job || job.status !== "sending") return;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/registrations/email?job=${encodeURIComponent(job.id)}`);
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) { setJob({ ...job, status: "failed" }); return; }
+        setJob(result.job);
+        if (result.job.status === "done" && result.job.sent > 0) { setSubject(""); setBody(""); }
+      } catch { setJob({ ...job }); }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [job]);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const s = subject.trim(), m = body.trim();
+    if (!s || !m) return;
+    if (!window.confirm(`Send "${s}" to ${p.fullName} (${p.email})?`)) return;
+    setSending(true); setNote(""); setJob(null);
+    try {
+      const response = await fetch("/api/registrations/email", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [p._id], subject: s, message: m })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote(result.error || "Could not send the email."); return; }
+      setJob(result.job);
+    } catch {
+      setNote("Could not reach the server. Check before sending again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const status = job?.status === "sending" ? "Sending…"
+    : job?.status === "done" ? (job.sent > 0 ? `Email sent to ${p.email}.` : `The email to ${p.email} could not be delivered.`)
+    : job?.status === "failed" ? "Could not confirm whether the email was sent." : note;
+
+  if (!open) return <div className="ra-person-mail">
+    <button type="button" onClick={() => setOpen(true)}>Email {p.fullName.split(" ")[0] || "participant"}</button>
+    {status && <span className="ra-muted" role="status"> {status}</span>}
+  </div>;
+  return <form className="ra-mail-compose ra-person-mail" onSubmit={send}>
+    <p className="ra-muted">To {p.fullName} &lt;{p.email}&gt;. It starts with “Dear {p.fullName},” and ends with “Genvision 2027 Team”.</p>
+    <label>Subject<input value={subject} maxLength={200} required onChange={e => setSubject(e.target.value)} /></label>
+    <label>Message<textarea value={body} maxLength={10000} required rows={6} onChange={e => setBody(e.target.value)} /></label>
+    <div className="ra-person-mail-actions">
+      <button type="submit" disabled={sending || job?.status === "sending" || !subject.trim() || !body.trim()}>{sending || job?.status === "sending" ? "Sending…" : "Send email"}</button>
+      <button type="button" onClick={() => { setOpen(false); }}>Close</button>
+      {status && <span className="ra-muted" role="status">{status}</span>}
+    </div>
+  </form>;
 }
