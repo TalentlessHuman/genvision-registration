@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
-type EventRule = { min: number; max: number; active?: boolean };
+type EventRule = { min: number; max: number; active?: boolean; seats?: number };
 type Analytics = {
   gender: { name: string; value: number }[];
   degree: { name: string; value: number }[];
@@ -54,6 +54,7 @@ export default function AdminDashboard() {
   // Admin team-making: selected solo entrants and the team name typed, per event.
   const [teamPick, setTeamPick] = useState<Record<string, string[]>>({});
   const [teamNameDraft, setTeamNameDraft] = useState<Record<string, string>>({});
+  const [seatDraft, setSeatDraft] = useState<Record<string, string>>({});
   const [capacity, setCapacity] = useState<Capacity>(null);
   // Accommodation controls
   const [accFilter, setAccFilter] = useState<"requested" | "pending" | "waitlisted" | "allotted" | "cancelled">("requested");
@@ -183,6 +184,30 @@ export default function AdminDashboard() {
       setMessage("Could not verify deletion. Refresh the participant list before retrying.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveSeats(eventId: string) {
+    const raw = (seatDraft[eventId] ?? "").trim();
+    const seats = raw === "" ? 0 : Number(raw);
+    if (!Number.isInteger(seats) || seats < 0) { setMessage("Enter a whole number of seats (0 for no limit)."); return; }
+    const taken = eventSummary(eventId).registered.length;
+    if (seats && seats < taken && !window.confirm(`${taken} students are already registered for ${events[eventId]}. Set the limit to ${seats}? Nobody is removed; new registrations just stop.`)) return;
+    setSaving(`seats-${eventId}`);
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/event-seats", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId, seats })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not update the seats."); return; }
+      setRules(r => ({ ...r, [eventId]: { ...r[eventId], seats: result.seats } }));
+      setSeatDraft(d => { const next = { ...d }; delete next[eventId]; return next; });
+      setMessage(result.seats ? `${events[eventId]}: ${result.seats} seats (${result.taken} taken).` : `${events[eventId]}: no seat limit.`);
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -798,6 +823,8 @@ export default function AdminDashboard() {
                   const nameDraft = teamNameDraft[id] || "";
                   const target = s.teams.find(t => t.name.trim().toLowerCase() === nameDraft.trim().toLowerCase());
                   const teamWorking = saving === `team-${id}`;
+                  const seats = rules[id]?.seats || 0;
+                  const seatValue = seatDraft[id] ?? String(seats || "");
                   const togglePick = (pid: string) => setTeamPick(t => ({ ...t, [id]: picked.includes(pid) ? picked.filter(x => x !== pid) : [...picked, pid] }));
                   return (
                     <details className="registration-admin-entry ra-event" key={id}>
@@ -807,11 +834,18 @@ export default function AdminDashboard() {
                           <span className="ra-chip">{s.registered.length} registered</span>
                           {s.teams.length > 0 && <span className="ra-chip">{s.teams.length} {s.teams.length === 1 ? "team" : "teams"}</span>}
                           {s.solo.length > 0 && <span className={`ra-chip ${pairing ? "warn" : ""}`}>{s.solo.length} {pairing ? "to pair" : "solo"}</span>}
+                          {seats > 0 && <span className={`ra-chip ${s.registered.length >= seats ? "warn" : ""}`}>{s.registered.length >= seats ? "Full · " : ""}{s.registered.length}/{seats} seats</span>}
                           <span className="ra-muted">{ruleText(id)}</span>
                         </span>
                       </summary>
                       <div className="ra-head"><span /><button type="button" disabled={!s.registered.length}
                         onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button></div>
+                      <form className="ra-filters ra-seats" onSubmit={e => { e.preventDefault(); void saveSeats(id); }}>
+                        <label>Seats (students)<input type="number" min={0} step={1} value={seatValue} placeholder="No limit"
+                          onChange={e => setSeatDraft(d => ({ ...d, [id]: e.target.value }))} /></label>
+                        <button type="submit" disabled={saving === `seats-${id}` || seatValue === String(seats || "")}>{saving === `seats-${id}` ? "Saving…" : "Save seats"}</button>
+                        <span className="ra-muted">{seats ? `${s.registered.length} of ${seats} taken${s.registered.length >= seats ? " · registration closed for new students" : ""}` : "No limit. Leave empty or 0 for unlimited."}</span>
+                      </form>
                       {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
                       {canTeam && s.solo.length > 0 && <div className="ra-team-maker">
                         <p className="ra-muted">Make a team: tick solo entrants below, type a new team name (or an existing team's name to add them to it), then save. Teams here can have up to {rules[id]?.max} members{pairing ? `; the event asks for at least ${rules[id]?.min}` : ""}.</p>
