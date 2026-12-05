@@ -362,6 +362,16 @@ export default function AdminDashboard() {
 
   const roomSeekers = useMemo(() => participants.filter(wantsRoom), [participants]);
   const accCount = (s: AccommodationStatus) => roomSeekers.filter(p => accStatus(p) === s).length;
+  // Accommodation requests split by gender, with each gender's room limit.
+  const genderOf = (p: Participant) => (p.gender || "").trim().toLowerCase();
+  const otherSeekers = roomSeekers.filter(p => !["male", "female"].includes(genderOf(p)));
+  const genderRows: { label: string; people: Participant[]; room?: { cap: number; reserved: number }; total?: boolean }[] = [
+    { label: "Male", people: roomSeekers.filter(p => genderOf(p) === "male"), room: capacity?.male },
+    { label: "Female", people: roomSeekers.filter(p => genderOf(p) === "female"), room: capacity?.female },
+    ...(otherSeekers.length ? [{ label: "Other / not given", people: otherSeekers }] : []),
+    { label: "Total", people: roomSeekers, total: true,
+      room: capacity ? { cap: capacity.male.cap + capacity.female.cap, reserved: capacity.male.reserved + capacity.female.reserved } : undefined }
+  ];
   const accVisible = useMemo(() => {
     const q = accQuery.trim().toLowerCase();
     return roomSeekers
@@ -600,6 +610,18 @@ export default function AdminDashboard() {
                   {capacity && <div><dt>Male rooms left</dt><dd>{Math.max(0, capacity.male.cap - capacity.male.reserved)}<small className="ra-muted"> of {capacity.male.cap}</small></dd></div>}
                   {capacity && <div><dt>Female rooms left</dt><dd>{Math.max(0, capacity.female.cap - capacity.female.reserved)}<small className="ra-muted"> of {capacity.female.cap}</small></dd></div>}
                 </dl>
+                <div className="ra-table-wrap"><table className="ra-table ra-gender-table">
+                  <thead><tr><th>Gender</th><th>Requested</th><th>Pending</th><th>Allotted</th><th>Cancelled</th><th>Rooms left</th></tr></thead>
+                  <tbody>{genderRows.map(row => (
+                    <tr key={row.label} className={row.total ? "ra-total" : undefined}>
+                      <td>{row.label}</td><td>{row.people.length}</td>
+                      <td>{row.people.filter(p => accStatus(p) === "pending").length}</td>
+                      <td>{row.people.filter(p => accStatus(p) === "allotted").length}</td>
+                      <td>{row.people.filter(p => accStatus(p) === "cancelled").length}</td>
+                      <td>{row.room ? <>{Math.max(0, row.room.cap - row.room.reserved)}<span className="ra-muted"> of {row.room.cap}</span></> : <span className="ra-muted">—</span>}</td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
                 <p className="ra-muted">Rooms can be allotted once a participant has paid. Class 11 and 12 students are not offered accommodation.</p>
                 {capacity && <form className="ra-capacity" onSubmit={saveCapacity}>
                   <strong>Room limits</strong>
