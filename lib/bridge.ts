@@ -175,6 +175,27 @@ export async function getEmailLog(days: number, email: string): Promise<{ days: 
   return data;
 }
 
+// Admin team-making for events: add solo entrants to a team, or take someone out of their team.
+export async function eventTeamRequest(eventId: string, path: "" | "/remove", body: unknown): Promise<any> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/events/${encodeURIComponent(eventId)}/teams${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 404, 409].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not update the team.", safe ? response.status : 502);
+  }
+  return data;
+}
+
 // Starts sending an email to the chosen participants; the main site sends in the background.
 export const startEmail = (ids: string[], subject: string, message: string, signName = "", signRole = "") =>
   emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message, signName, signRole }) });
