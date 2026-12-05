@@ -47,6 +47,7 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
 }
 
 export type AccommodationStatus = "not_requested" | "pending" | "allotted" | "cancelled";
+export type PaymentInfo = { method: string; transactionId: string; orderId: string; amount: number | null; paidAt: string | null; receipt: string };
 export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string };
 export type RoomCount = { cap: number; reserved: number };
 export type AccommodationCapacity = { male: RoomCount; female: RoomCount };
@@ -59,6 +60,7 @@ export type Participant = {
   registrationId?: string; paymentStatus?: string;
   accommodation?: Accommodation;
   collegeId?: { type: string } | null;
+  payment?: PaymentInfo;
   eventTeams?: { eventId: string; teamName: string; teamKey?: string; teamSize?: number; role?: string; status?: string }[];
 };
 
