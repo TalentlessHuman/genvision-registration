@@ -5,7 +5,7 @@ import { MAIN_SITE, MAIN_PORTAL_API } from "@/lib/site";
 declare global { interface Window { Razorpay?: any } }
 
 export type Account = { loginId: string; temporaryPassword: string; fee: number; paymentToken: string };
-type Props = { account: Account; name: string; email: string; mobile: string; degree?: string };
+type Props = { account: Account; name: string; email: string; mobile: string; degree?: string; gender?: string };
 
 // Class 11 and Class 12 (school) students are not offered accommodation.
 export const isSchoolStudent = (degree?: string) => /^(class|std\.?|grade)?\s*1[12](th)?$/i.test(String(degree || "").trim());
@@ -32,7 +32,7 @@ function loadCheckout() {
   });
 }
 
-export default function PaymentStep({ account, name, email, mobile, degree }: Props) {
+export default function PaymentStep({ account, name, email, mobile, degree, gender }: Props) {
   const school = isSchoolStudent(degree);
   const [fee, setFee] = useState<number>(account.fee);
   const [breakdown, setBreakdown] = useState<{ base: number; platform: number } | null>(null);
@@ -42,10 +42,12 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
   const [message, setMessage] = useState("");
   const [paid, setPaid] = useState(false);
   const [pausedNote, setPausedNote] = useState<string | null>(null);
+  const [roomsFull, setRoomsFull] = useState(false);
+  const [waitlisted, setWaitlisted] = useState(false);
   const auth = { "Content-Type": "application/json", Authorization: `Bearer ${account.paymentToken}` };
 
   useEffect(() => {
-    fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); if (c?.baseFee) setBreakdown({ base: c.baseFee, platform: c.platformCharge || 0 }); setPausedNote(c?.paymentsPaused ? (c.paymentsPausedMessage || "Payments are paused right now. Please check back later.") : null); }).catch(() => {});
+    fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); if (c?.baseFee) setBreakdown({ base: c.baseFee, platform: c.platformCharge || 0 }); setPausedNote(c?.paymentsPaused ? (c.paymentsPausedMessage || "Payments are paused right now. Please check back later.") : null); setRoomsFull(!!c?.accommodationFull?.[String(gender || "").trim().toLowerCase()]); }).catch(() => {});
   }, []);
 
   const saveDetails = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -65,6 +67,7 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "Could not save payment details.");
       setAccommodationRequested(form.get("accommodationRequested") === "yes");
+      setWaitlisted(result.user?.accommodationStatus === "waitlisted");
       setDetailsComplete(true);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save payment details.");
@@ -119,7 +122,9 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
       <p>Save these credentials now. A welcome email has been queued for {email}.</p>
     </div>
     {message && <div className="error-message" role="alert">{message}</div>}
-    {detailsComplete && accommodationRequested && <p>Accommodation pending — registration payment not completed.</p>}
+    {detailsComplete && accommodationRequested && (waitlisted
+      ? <div className="paused-note" role="status"><strong>You're on the accommodation waitlist.</strong> Accommodation is currently full; we'll email you if a room becomes available.</div>
+      : <p>Accommodation pending — registration payment not completed.</p>)}
     {!detailsComplete ? (
       <form className="payment-details" onSubmit={saveDetails}>
         {school ? <>
@@ -130,7 +135,8 @@ export default function PaymentStep({ account, name, email, mobile, degree }: Pr
             <option value="">Select Yes or No</option><option value="yes">Yes, I'm an outstation student and need accommodation</option><option value="no">No</option>
           </select>
         </label>
-        <p className="field-hint">Accommodation is offered only to outstation students (studying outside Mumbai), subject to availability.</p></>}
+        <p className="field-hint">Accommodation is offered only to outstation students (studying outside Mumbai), subject to availability.</p>
+        {roomsFull && <div className="paused-note" role="status"><strong>Accommodation is currently full.</strong> If you choose Yes, you'll be put on the waitlist and we'll email you if a room becomes available.</div>}</>}
         <label>College ID Card
           <input name="collegeId" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required />
           <small>PDF, JPG, PNG or WebP, up to 2 MB.</small>
