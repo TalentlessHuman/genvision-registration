@@ -299,3 +299,5 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-team-maker { margin: 8px 0 12px; }
 .ra-team-pick { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .ra-team-remove { margin-left: 8px; padding: 2px 8px; font-size: .78rem; }
+.ra-seats { align-items: end; margin: 6px 0 10px; }
+.ra-seats input { width: 120px; }
