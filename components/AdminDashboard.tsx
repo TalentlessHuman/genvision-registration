@@ -16,6 +16,8 @@ type Section = "overview" | "participants" | "accommodation" | "email" | "events
 type Capacity = AccommodationCapacity | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
+// Started a Razorpay checkout (order created) but the site never received the success callback.
+const pendingPay = (p: Participant) => p.paymentStatus === "created" && !!p.payment?.orderId;
 const paymentLabel = (p: Participant) =>
   ({ paid: "Paid", created: "Pending", failed: "Failed" } as Record<string, string>)[p.paymentStatus || ""] || "Unpaid";
 const methodLabel = (p: Participant) => ({ razorpay: "Razorpay", cash: "Cash" } as Record<string, string>)[p.payment?.method || ""] || "";
@@ -73,7 +75,7 @@ export default function AdminDashboard() {
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   // Participants table controls
   const [query, setQuery] = useState("");
-  const [payment, setPayment] = useState<"all" | "paid" | "unpaid">("all");
+  const [payment, setPayment] = useState<"all" | "paid" | "pending" | "unpaid">("all");
   const [degree, setDegree] = useState("all");
   const [sort, setSort] = useState<"newest" | "oldest" | "name" | "college">("newest");
   const [open, setOpen] = useState<string | null>(null);
@@ -172,6 +174,22 @@ export default function AdminDashboard() {
       setMessage("Could not verify deletion. Refresh the participant list before retrying.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function confirmPayment(person: Participant) {
+    setSaving(person._id);
+    setMessage(`Checking Razorpay for ${person.fullName}…`);
+    try {
+      const response = await fetch(`/api/registrations/${encodeURIComponent(person._id)}/confirm-payment`, { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(`${person.fullName}: ${result.error || "Could not confirm the payment."}`); return; }
+      setMessage(`${person.fullName}: payment confirmed${result.transactionId ? ` (transaction ${result.transactionId})` : ""}.`);
+      void load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -347,7 +365,7 @@ export default function AdminDashboard() {
     const q = query.trim().toLowerCase();
     const rows = participants.filter(p =>
       (!q || [p.fullName, p.email, p.college, p.registrationId, p.mobile, p.payment?.transactionId, p.payment?.orderId].some(v => v?.toLowerCase().includes(q)))
-      && (payment === "all" || (payment === "paid" ? paid(p) : !paid(p)))
+      && (payment === "all" || (payment === "paid" ? paid(p) : payment === "pending" ? pendingPay(p) : !paid(p)))
       && (degree === "all" || p.degree?.trim() === degree));
     const by = {
       newest: (a: Participant, b: Participant) => +new Date(b.createdAt) - +new Date(a.createdAt),
@@ -503,7 +521,7 @@ export default function AdminDashboard() {
                 <div className="ra-filters">
                   <label className="ra-grow">Search<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, login ID, email, phone, college or transaction ID" /></label>
                   <label>Payment<select value={payment} onChange={e => setPayment(e.target.value as typeof payment)}>
-                    <option value="all">All</option><option value="paid">Paid</option><option value="unpaid">Not paid</option>
+                    <option value="all">All</option><option value="paid">Paid</option><option value="pending">Pending (started payment)</option><option value="unpaid">Not paid</option>
                   </select></label>
                   <label>Degree / class<select value={degree} onChange={e => setDegree(e.target.value)}>
                     <option value="all">All</option>{degrees.map(d => <option key={d}>{d}</option>)}
@@ -521,7 +539,8 @@ export default function AdminDashboard() {
                     <thead><tr><th>Name</th><th>Login ID</th><th>College</th><th>Degree</th><th>Phone</th><th>Payment</th><th>ID card</th><th>Room</th><th>Events</th><th>Registered</th></tr></thead>
                     <tbody>{visible.map(p => (
                       <PersonRows key={p._id} p={p} open={open === p._id} onToggle={() => setOpen(open === p._id ? null : p._id)}
-                        events={events} busy={busy} onDelete={() => void remove(p)} />
+                        events={events} busy={busy} onDelete={() => void remove(p)}
+                        confirming={saving === p._id} onConfirmPayment={() => void confirmPayment(p)} />
                     ))}</tbody>
                   </table></div>
                 )}
@@ -721,15 +740,20 @@ export default function AdminDashboard() {
   );
 }
 
-function PersonRows({ p, open, onToggle, events, busy, onDelete }: {
+function PersonRows({ p, open, onToggle, events, busy, onDelete, confirming, onConfirmPayment }: {
   p: Participant; open: boolean; onToggle: () => void; events: Record<string, string>; busy: boolean; onDelete: () => void;
+  confirming: boolean; onConfirmPayment: () => void;
 }) {
+  const confirmButton = pendingPay(p) && <button type="button" className="ra-confirm-pay" disabled={busy || confirming}
+    title="Checks Razorpay and marks this payment paid only if Razorpay captured the full fee"
+    onClick={e => { e.stopPropagation(); onConfirmPayment(); }}>{confirming ? "Checking…" : "Confirm payment"}</button>;
   return <>
     <tr className={`ra-row${open ? " open" : ""}`} onClick={onToggle} tabIndex={0} aria-expanded={open}
       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
       <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.degree || "—"}</td>
       <td>{p.mobile}</td><td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
-        {p.payment?.transactionId && <><br /><small className="ra-muted ra-txn" title="Razorpay transaction ID">{p.payment.transactionId}</small></>}</td>
+        {p.payment?.transactionId && <><br /><small className="ra-muted ra-txn" title="Razorpay transaction ID">{p.payment.transactionId}</small></>}
+        {confirmButton && <><br />{confirmButton}</>}</td>
       <td>{p.collegeId
         ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>View</a>
         : <span className="ra-muted">—</span>}</td>
@@ -747,6 +771,7 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete }: {
         {p.payment?.transactionId && <div><dt>Razorpay transaction ID</dt><dd><code className="ra-txn">{p.payment.transactionId}</code>{" "}
           <button type="button" className="ra-copy" onClick={() => void navigator.clipboard?.writeText(p.payment!.transactionId)}>Copy</button></dd></div>}
         {p.payment?.orderId && <div><dt>Razorpay order ID</dt><dd><code className="ra-txn">{p.payment.orderId}</code></dd></div>}
+        {pendingPay(p) && <div><dt>Payment</dt><dd>Started on Razorpay but not confirmed on the site (the checkout window may have been closed). {confirmButton}</dd></div>}
         <div><dt>Accommodation</dt><dd>{accLabel(accStatus(p))}{p.accommodation?.location ? ` · ${p.accommodation.location}` : ""}</dd></div>
         <div><dt>College ID card</dt><dd>{p.collegeId
           ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">Open {p.collegeId.type === "application/pdf" ? "PDF" : "image"}</a>
