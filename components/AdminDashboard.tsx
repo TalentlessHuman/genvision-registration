@@ -23,7 +23,7 @@ const paymentLabel = (p: Participant) =>
 const methodLabel = (p: Participant) => ({ razorpay: "Razorpay", cash: "Cash" } as Record<string, string>)[p.payment?.method || ""] || "";
 const accStatus = (p: Participant): AccommodationStatus => p.accommodation?.status || "not_requested";
 const wantsRoom = (p: Participant) => !!p.accommodation?.requested || accStatus(p) !== "not_requested";
-const accLabel = (s: AccommodationStatus) => ({ not_requested: "Not requested", pending: "Pending", waitlisted: "Waitlisted", allotted: "Allotted", cancelled: "Cancelled" })[s];
+const accLabel = (s: AccommodationStatus) => ({ not_requested: "Not requested", awaiting_payment: "Awaiting payment", pending: "Pending", waitlisted: "Waitlisted", allotted: "Allotted", cancelled: "Cancelled" })[s];
 const accBadge = (s: AccommodationStatus) => s === "allotted" ? "ok" : s === "cancelled" ? "muted" : s === "waitlisted" ? "neutral" : "";
 const isSchool = (p: Participant) => /^(class|std\.?|grade)?\s*1[12](th)?$/i.test(String(p.degree || "").trim());
 const idCardUrl = (p: Participant) => `/api/registrations/${encodeURIComponent(p._id)}/college-id`;
@@ -58,7 +58,7 @@ export default function AdminDashboard() {
   const [payNotes, setPayNotes] = useState<Record<string, { text: string; ok: boolean }>>({});
   const [capacity, setCapacity] = useState<Capacity>(null);
   // Accommodation controls
-  const [accFilter, setAccFilter] = useState<"requested" | "pending" | "waitlisted" | "allotted" | "cancelled">("requested");
+  const [accFilter, setAccFilter] = useState<"requested" | "awaiting_payment" | "pending" | "waitlisted" | "allotted" | "cancelled">("requested");
   const [accQuery, setAccQuery] = useState("");
   const [rooms, setRooms] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -457,7 +457,7 @@ export default function AdminDashboard() {
       .filter(p => accFilter === "requested" || accStatus(p) === accFilter)
       .filter(p => !q || [p.fullName, p.registrationId, p.college, p.mobile, p.accommodation?.location].some(v => v?.toLowerCase().includes(q)))
       .sort((a, b) => {
-        const order = { pending: 0, waitlisted: 1, allotted: 2, cancelled: 3, not_requested: 4 };
+        const order = { pending: 0, waitlisted: 1, awaiting_payment: 2, allotted: 3, cancelled: 4, not_requested: 5 };
         return order[accStatus(a)] - order[accStatus(b)] || a.fullName.localeCompare(b.fullName);
       });
   }, [roomSeekers, accFilter, accQuery]);
@@ -684,6 +684,7 @@ export default function AdminDashboard() {
                 <dl className="registration-admin-stats">
                   <div><dt>Requested</dt><dd>{roomSeekers.length}</dd></div>
                   <div><dt>Pending</dt><dd className="ra-warn">{accCount("pending")}</dd></div>
+                  <div><dt>Awaiting payment</dt><dd>{accCount("awaiting_payment")}</dd></div>
                   <div><dt>Waitlisted</dt><dd>{accCount("waitlisted")}</dd></div>
                   <div><dt>Allotted</dt><dd className="ra-good">{accCount("allotted")}</dd></div>
                   <div><dt>Cancelled</dt><dd>{accCount("cancelled")}</dd></div>
@@ -691,11 +692,12 @@ export default function AdminDashboard() {
                   {capacity && <div><dt>Female rooms left</dt><dd>{Math.max(0, capacity.female.cap - capacity.female.reserved)}<small className="ra-muted"> of {capacity.female.cap}</small></dd></div>}
                 </dl>
                 <div className="ra-table-wrap"><table className="ra-table ra-gender-table">
-                  <thead><tr><th>Gender</th><th>Requested</th><th>Pending</th><th>Waitlisted</th><th>Allotted</th><th>Cancelled</th><th>Rooms left</th></tr></thead>
+                  <thead><tr><th>Gender</th><th>Requested</th><th>Pending</th><th>Awaiting payment</th><th>Waitlisted</th><th>Allotted</th><th>Cancelled</th><th>Rooms left</th></tr></thead>
                   <tbody>{genderRows.map(row => (
                     <tr key={row.label} className={row.total ? "ra-total" : undefined}>
                       <td>{row.label}</td><td>{row.people.length}</td>
                       <td>{row.people.filter(p => accStatus(p) === "pending").length}</td>
+                      <td>{row.people.filter(p => accStatus(p) === "awaiting_payment").length}</td>
                       <td>{row.people.filter(p => accStatus(p) === "waitlisted").length}</td>
                       <td>{row.people.filter(p => accStatus(p) === "allotted").length}</td>
                       <td>{row.people.filter(p => accStatus(p) === "cancelled").length}</td>
@@ -717,7 +719,7 @@ export default function AdminDashboard() {
                 <div className="ra-filters">
                   <label className="ra-grow">Search<input type="search" value={accQuery} onChange={e => setAccQuery(e.target.value)} placeholder="Name, login ID, college, phone or room" /></label>
                   <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
-                    <option value="requested">All requests</option><option value="pending">Pending</option><option value="waitlisted">Waitlisted</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
+                    <option value="requested">All requests</option><option value="pending">Pending</option><option value="awaiting_payment">Awaiting payment</option><option value="waitlisted">Waitlisted</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
                   </select></label>
                   <button type="button" onClick={() => void exportAccommodation().catch(() => setMessage("Could not export accommodation."))} disabled={busy || !accVisible.length}>
                     Export Excel ({accVisible.length})
@@ -770,7 +772,7 @@ export default function AdminDashboard() {
                   </fieldset>
                   <div className="ra-filters">
                     <label>Accommodation<select value={mailAcc} onChange={e => setMailAcc(e.target.value as typeof mailAcc)}>
-                      <option value="all">Anyone</option><option value="requested">Requested accommodation</option><option value="pending">Pending</option><option value="waitlisted">Waitlisted</option>
+                      <option value="all">Anyone</option><option value="requested">Requested accommodation</option><option value="pending">Pending</option><option value="awaiting_payment">Awaiting payment</option><option value="waitlisted">Waitlisted</option>
                       <option value="allotted">Allotted</option><option value="cancelled">Cancelled (full)</option><option value="not_requested">Did not request</option>
                     </select></label>
                     <label>Payment<select value={mailPay} onChange={e => setMailPay(e.target.value as typeof mailPay)}>
