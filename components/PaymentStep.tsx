@@ -124,7 +124,9 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
     {message && <div className="error-message" role="alert">{message}</div>}
     {detailsComplete && accommodationRequested && (waitlisted
       ? <div className="paused-note" role="status"><strong>You're on the accommodation waitlist.</strong> Accommodation is currently full; we'll email you if a room becomes available. Accommodation is not guaranteed for waitlisted students.</div>
-      : <p>Accommodation pending — registration payment not completed.</p>)}
+      : roomsFull
+        ? <div className="paused-note" role="status"><strong>Accommodation is currently full.</strong> If you pay now, your accommodation request will be put on the waitlist. Accommodation is not guaranteed for waitlisted students.</div>
+        : <p>Your accommodation request is considered only after you pay the registration fee.</p>)}
     {!detailsComplete ? (
       <form className="payment-details" onSubmit={saveDetails}>
         {school ? <>
