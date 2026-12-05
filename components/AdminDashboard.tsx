@@ -51,6 +51,9 @@ export default function AdminDashboard() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [events, setEvents] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Record<string, EventRule>>({});
+  // Admin team-making: selected solo entrants and the team name typed, per event.
+  const [teamPick, setTeamPick] = useState<Record<string, string[]>>({});
+  const [teamNameDraft, setTeamNameDraft] = useState<Record<string, string>>({});
   const [capacity, setCapacity] = useState<Capacity>(null);
   // Accommodation controls
   const [accFilter, setAccFilter] = useState<"requested" | "pending" | "waitlisted" | "allotted" | "cancelled">("requested");
@@ -180,6 +183,51 @@ export default function AdminDashboard() {
       setMessage("Could not verify deletion. Refresh the participant list before retrying.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function makeTeam(eventId: string) {
+    const ids = teamPick[eventId] || [];
+    const teamName = (teamNameDraft[eventId] || "").trim();
+    if (!ids.length || !teamName) return;
+    const existing = eventSummary(eventId).teams.find(t => t.name.trim().toLowerCase() === teamName.toLowerCase());
+    const who = participants.filter(p => ids.includes(p._id)).map(p => p.fullName).join(", ");
+    if (!window.confirm(existing ? `Add ${who} to team "${existing.name}" for ${events[eventId]}?` : `Make team "${teamName}" for ${events[eventId]} with ${who}?`)) return;
+    setSaving(`team-${eventId}`);
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/event-teams", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId, action: "add", teamName, participantIds: ids })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not make the team."); return; }
+      setMessage(`${result.team?.created ? "Team created" : "Added to team"}: "${result.team?.name}" now has ${result.team?.members} members.`);
+      setTeamPick(t => ({ ...t, [eventId]: [] }));
+      setTeamNameDraft(t => ({ ...t, [eventId]: "" }));
+      await load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function removeFromTeam(eventId: string, person: Participant, teamName: string) {
+    if (!window.confirm(`Remove ${person.fullName} from team "${teamName}"? They stay registered for ${events[eventId]} as a solo entrant.`)) return;
+    setSaving(`team-${eventId}`);
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/event-teams", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId, action: "remove", participantId: person._id })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not remove from the team."); return; }
+      setMessage(`${person.fullName} removed from "${teamName}".`);
+      await load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
     }
   }
 
@@ -745,6 +793,12 @@ export default function AdminDashboard() {
                 {eventIds.map(id => {
                   const s = eventSummary(id);
                   const pairing = (rules[id]?.min || 1) > 1;
+                  const canTeam = (rules[id]?.max || 1) > 1;
+                  const picked = (teamPick[id] || []).filter(pid => s.solo.some(p => p._id === pid));
+                  const nameDraft = teamNameDraft[id] || "";
+                  const target = s.teams.find(t => t.name.trim().toLowerCase() === nameDraft.trim().toLowerCase());
+                  const teamWorking = saving === `team-${id}`;
+                  const togglePick = (pid: string) => setTeamPick(t => ({ ...t, [id]: picked.includes(pid) ? picked.filter(x => x !== pid) : [...picked, pid] }));
                   return (
                     <details className="registration-admin-entry ra-event" key={id}>
                       <summary>
@@ -759,6 +813,16 @@ export default function AdminDashboard() {
                       <div className="ra-head"><span /><button type="button" disabled={!s.registered.length}
                         onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button></div>
                       {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
+                      {canTeam && s.solo.length > 0 && <div className="ra-team-maker">
+                        <p className="ra-muted">Make a team: tick solo entrants below, type a new team name (or an existing team's name to add them to it), then save. Teams here can have up to {rules[id]?.max} members{pairing ? `; the event asks for at least ${rules[id]?.min}` : ""}.</p>
+                        <div className="ra-filters">
+                          <label className="ra-grow">Team name<input value={nameDraft} maxLength={100} placeholder="e.g. Team Helix"
+                            onChange={e => setTeamNameDraft(t => ({ ...t, [id]: e.target.value }))} /></label>
+                          <button type="button" disabled={teamWorking || !picked.length || !nameDraft.trim()} onClick={() => void makeTeam(id)}>
+                            {teamWorking ? "Saving…" : target ? `Add ${picked.length} to "${target.name}"` : `Make team with ${picked.length} selected`}</button>
+                        </div>
+                        {target && <p className="ra-muted">"{target.name}" has {target.members.length} members; adding {picked.length} makes {target.members.length + picked.length} (limit {rules[id]?.max}).</p>}
+                      </div>}
                       {s.registered.length > 0 && (
                         <div className="ra-table-wrap"><table className="ra-table ra-event-table">
                           <thead><tr><th>Team</th><th>Name</th><th>Login ID</th><th>College</th><th>Phone</th><th>Payment</th><th>Role</th></tr></thead>
@@ -774,7 +838,8 @@ export default function AdminDashboard() {
                                   </td>}
                                   <td>{p.fullName}</td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
                                   <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
-                                  <td>{role === "Requested" ? <span className="ra-badge">Requested</span> : role}</td>
+                                  <td>{role === "Requested" ? <span className="ra-badge">Requested</span> : role}
+                                    {role !== "Requested" && <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove</button>}</td>
                                 </tr>
                               ));
                             })}
@@ -786,7 +851,9 @@ export default function AdminDashboard() {
                                 </td>}
                                 <td>{p.fullName}</td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
                                 <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
-                                <td>{pairing ? "To pair" : "Individual"}</td>
+                                <td>{canTeam
+                                  ? <label className="ra-team-pick"><input type="checkbox" checked={picked.includes(p._id)} onChange={() => togglePick(p._id)} /> {pairing ? "To pair" : "Individual"}</label>
+                                  : (pairing ? "To pair" : "Individual")}</td>
                               </tr>
                             ))}
                           </tbody>
