@@ -345,3 +345,28 @@ export async function fetchCollegeId(id: string): Promise<Response> {
   if (!response.ok) throw new BridgeError(response.status === 404 ? "No College ID Card uploaded yet." : "Could not load the College ID Card.", response.status === 404 ? 404 : 502);
   return response;
 }
+
+// Announcements shown on the main site (same records as the main admin's Announcements tab).
+export type Announcement = {
+  _id: string; title: string; description: string; category: string; publishDate: string;
+  pinned: boolean; linkLabel?: string; linkUrl?: string; createdAt?: string;
+};
+export async function announcementRequest(method: "GET" | "POST" | "PUT" | "DELETE", id = "", body?: unknown): Promise<any> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/announcements${id ? `/${encodeURIComponent(id)}` : ""}`, {
+      method, headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      ...(body !== undefined && { body: JSON.stringify(body) }), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 404].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not update announcements.", safe ? response.status : 502);
+  }
+  return data;
+}
