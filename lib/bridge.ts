@@ -218,8 +218,53 @@ export async function eventTeamRequest(eventId: string, path: "" | "/remove", bo
 }
 
 // Starts sending an email to the chosen participants; the main site sends in the background.
-export const startEmail = (ids: string[], subject: string, message: string, signName = "", signRole = "") =>
-  emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message, signName, signRole }) });
+// Placeholders like {name} or {events} are filled in per participant by the main site.
+export type EmailAttachment = { name: string; url: string };
+export const startEmail = (ids: string[], subject: string, message: string, signName = "", signRole = "", attachments: EmailAttachment[] = []) =>
+  emailRequest("", { method: "POST", body: JSON.stringify({ ids, subject, message, signName, signRole, attachments }) });
+
+// The email exactly as one participant would receive it (placeholders filled in).
+export async function previewEmail(body: unknown): Promise<{ to: string; subject: string; html: string }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The email service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/broadcast/preview`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The email service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 404].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not prepare the preview.", safe ? response.status : 502);
+  }
+  return data;
+}
+
+// Uploads a file to attach to an email; the email carries a download link to it.
+export async function uploadEmailAttachment(file: File): Promise<EmailAttachment> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The email service is unavailable.", 503);
+  const form = new FormData();
+  form.append("file", file, file.name);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/uploads`, {
+      method: "POST", headers: { "x-bridge-secret": secret }, body: form, cache: "no-store", signal: AbortSignal.timeout(120000)
+    });
+  } catch {
+    throw new BridgeError("The file could not be uploaded. Try again.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = response.status === 400;
+    throw new BridgeError(safe && data.message ? data.message : "The file could not be uploaded. Try again.", safe ? 400 : 502);
+  }
+  return data as EmailAttachment;
+}
 export const getEmailJob = (id: string) => emailRequest(`/${encodeURIComponent(id)}`);
 
 // Pauses or resumes new registrations (account sign-ups) on the main site.
