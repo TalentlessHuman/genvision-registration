@@ -318,3 +318,22 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-preview-box { padding: 12px; border-radius: 10px; background: #f1f4f9; }
 .ra-preview-box p { margin: 0 0 8px; font-size: .85rem; }
 .ra-preview-box iframe { width: 100%; min-height: 360px; border: 0; border-radius: 8px; background: #fff; }
+
+/* Announcements tab */
+.ra-announce-form { display: grid; gap: 10px; }
+.ra-announce-form > label, .ra-announce-row label { display: grid; gap: 4px; font-size: .85rem; color: #465468; }
+.ra-announce-form textarea { resize: vertical; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid #c7cfda; border-radius: 6px; }
+.ra-announce-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.ra-announce-form .ra-check { display: flex; align-items: center; gap: 8px; color: inherit; }
+.registration-admin .ra-announce-form .ra-link-button { justify-self: start; min-height: 0; border: 0; background: none; padding: 0; color: #1d4ed8; text-decoration: underline; font-size: .9rem; }
+.ra-announce-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ra-ok { color: #146c3f; }
+.ra-error { color: #9b1c1c; }
+.ra-announce-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ra-announce-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 12px; border-radius: 6px; background: #f7f9fc; }
+.ra-announce-list li.editing { background: #eef4ff; }
+.ra-announce-list p { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ra-announce-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.ra-announce-buttons { display: flex; gap: 8px; flex: none; }
+.ra-announce-buttons .ra-danger { color: #9b1c1c; }
+@media (max-width: 640px) { .ra-announce-list li { flex-direction: column; } }
