@@ -353,3 +353,57 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-nearby-buttons .ra-danger { color: #9b1c1c; }
 .ra-nearby-save { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; background: #fff; }
 @media (max-width: 640px) { .ra-nearby-list li { flex-direction: column; } .ra-nearby-buttons { flex-direction: row; } }
+
+/* Genvision theme for the public registration pages: same look as the main site
+   (dark forest green page, cream cards, serif headings). The admin pages are not affected. */
+body:has(.page-shell) {
+  background: radial-gradient(ellipse at 90% 12%, #164b3f, #052b26 65%) fixed;
+  color: #f4ead9;
+  font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+}
+.page-shell {
+  --lime: #073831; --line: #ffffff24; --muted: #d8e3d2;
+  --gv-cream: #f4ead9; --gv-card: #fffaf1; --gv-ink: #15382d; --gv-forest: #073831; --gv-sage: #d8e3d2;
+}
+.page-shell :is(button, input, select, textarea) { font-family: inherit; }
+.page-shell .topbar { border-bottom-color: #ffffff24; }
+.page-shell .brand { color: var(--gv-cream); font-family: Gelasio, Georgia, serif; font-weight: 700; letter-spacing: 0; }
+.page-shell .brand-logo { border-radius: 10px; }
+.page-shell .top-label { color: var(--gv-cream); }
+.page-shell .top-label:hover { color: var(--gv-sage); }
+.page-shell .hero h1 { color: var(--gv-cream); font-family: Gelasio, Georgia, serif; font-weight: 600; letter-spacing: -.02em; }
+.page-shell .hero p { color: var(--gv-sage); }
+
+.page-shell :is(.registration-form, .pay-panel, .success-panel) {
+  background: var(--gv-cream); color: var(--gv-ink); border: 0; border-radius: 18px;
+  box-shadow: 0 12px 28px #052b262e;
+}
+.page-shell .form-section, .page-shell .form-end { background: transparent; border-bottom-color: #15382d1f; }
+.page-shell :is(.form-section .section-head h2, .pay-panel h2, .success-panel h2) { color: var(--gv-ink); font-family: Gelasio, Georgia, serif; font-weight: 600; }
+.page-shell :is(.form-grid label, .team-label, .payment-details label) { color: #2f4a41; }
+.page-shell :is(.form-section .section-head p, .pay-lead, .field-hint, .payment-details small, .privacy-note, .consent, .required-note, .success-panel p, .option-copy small) { color: #4b6259; }
+.page-shell :is(.form-grid, .team-label, .payment-details) :is(input, select) {
+  background: var(--gv-card); color: var(--gv-ink); border: 1px solid #b9c4b4; border-radius: 10px;
+}
+.page-shell :is(.form-grid, .team-label, .payment-details) :is(input, select):focus {
+  border-color: var(--gv-forest); box-shadow: 0 0 0 3px #07383126; outline: none;
+}
+.page-shell :is(.form-grid, .team-label) input::placeholder { color: #7d8f87; }
+.page-shell .participation-option { background: var(--gv-card); border: 0; color: var(--gv-ink); }
+.page-shell .participation-option:hover { background: #eef2e8; }
+.page-shell .participation-option.active { background: var(--gv-sage); border: 0; box-shadow: inset 0 0 0 2px var(--gv-forest); }
+.page-shell .participation-option.active .option-radio { background: var(--gv-forest); border-color: var(--gv-forest); color: var(--gv-cream); }
+.page-shell .cred-box { background: var(--gv-card); border: 0; }
+.page-shell .cred-box strong { color: var(--gv-forest); }
+.page-shell .primary-btn { background: var(--gv-forest); color: var(--gv-cream); border-radius: 999px; }
+.page-shell .primary-btn:not(:disabled):hover { box-shadow: 0 8px 22px #07383140; }
+.page-shell .secondary-btn { color: var(--gv-forest); border: 1px solid var(--gv-forest); background: transparent; }
+.page-shell .success-icon { background: var(--gv-forest); color: var(--gv-cream); }
+.page-shell :is(.registration-form, .pay-panel, .success-panel) a { color: var(--gv-forest); font-weight: 600; }
+.page-shell .optional-tag { color: var(--gv-forest); border-color: #07383155; }
+.page-shell .consent input { accent-color: var(--gv-forest); }
+.page-shell .footer { border-top-color: #ffffff24; color: var(--gv-sage); }
+body:has(.page-shell) { background-color: #052b26; min-height: 100vh; }
+.page-shell :is(.top-label, .required-note, .step, .eyebrow, .optional-tag, .footer, .privacy-note, .consent) { font-family: inherit; }
+.page-shell > .form-section a, .page-shell > .form-section p { color: var(--gv-cream); }
+.page-shell .pay-panel .step { display: block; text-align: center; }
