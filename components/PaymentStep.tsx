@@ -123,9 +123,9 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
     </div>
     {message && <div className="error-message" role="alert">{message}</div>}
     {detailsComplete && accommodationRequested && (waitlisted
-      ? <div className="paused-note" role="status"><strong>You're on the accommodation waitlist.</strong> Accommodation is currently full; we'll email you if a room becomes available. Accommodation is not guaranteed for waitlisted students.</div>
+      ? <div className="paused-note" role="status"><strong>You're on the accommodation waitlist.</strong> Accommodation is currently full; we'll email you if a room becomes available. Accommodation is not guaranteed for waitlisted students. <a href={`${MAIN_SITE}/nearby`} target="_blank" rel="noreferrer">See places to stay and eat nearby</a>.</div>
       : roomsFull
-        ? <div className="paused-note" role="status"><strong>Accommodation is currently full.</strong> If you pay now, your accommodation request will be put on the waitlist. Accommodation is not guaranteed for waitlisted students.</div>
+        ? <div className="paused-note" role="status"><strong>Accommodation is currently full.</strong> If you pay now, your accommodation request will be put on the waitlist. Accommodation is not guaranteed for waitlisted students. <a href={`${MAIN_SITE}/nearby`} target="_blank" rel="noreferrer">See places to stay and eat nearby</a>.</div>
         : <p>Your accommodation request is considered only after you pay the registration fee.</p>)}
     {!detailsComplete ? (
       <form className="payment-details" onSubmit={saveDetails}>
@@ -138,7 +138,7 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
           </select>
         </label>
         <p className="field-hint">Accommodation is offered only to outstation students (studying outside Mumbai), subject to availability.</p>
-        {roomsFull && <div className="paused-note" role="status"><strong>Accommodation is currently full.</strong> If you choose Yes, you'll be put on the waitlist and we'll email you if a room becomes available. Accommodation is not guaranteed for waitlisted students.</div>}</>}
+        {roomsFull && <div className="paused-note" role="status"><strong>Accommodation is currently full.</strong> If you choose Yes, you'll be put on the waitlist and we'll email you if a room becomes available. Accommodation is not guaranteed for waitlisted students. <a href={`${MAIN_SITE}/nearby`} target="_blank" rel="noreferrer">See places to stay and eat nearby</a>.</div>}</>}
         <label>College ID Card
           <input name="collegeId" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required />
           <small>PDF, JPG, PNG or WebP, up to 2 MB.</small>
