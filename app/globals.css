@@ -337,3 +337,19 @@ body:has(.page-shell) { background: #f4f7f6; color: #172623; }
 .ra-announce-buttons { display: flex; gap: 8px; flex: none; }
 .ra-announce-buttons .ra-danger { color: #9b1c1c; }
 @media (max-width: 640px) { .ra-announce-list li { flex-direction: column; } }
+
+/* Stay & Food tab */
+.ra-nearby > label, .ra-nearby-grid label { display: grid; gap: 4px; font-size: .85rem; color: #465468; }
+.ra-nearby > label { margin-top: 10px; }
+.ra-nearby textarea { resize: vertical; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid #c7cfda; border-radius: 6px; }
+.ra-nearby .ra-head { flex-wrap: wrap; }
+.ra-nearby .ra-head a { font-size: .9rem; }
+.ra-nearby-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.ra-nearby-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.ra-nearby-list li { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 6px; background: #f7f9fc; }
+.ra-nearby-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.ra-nearby-grid .ra-wide { grid-column: 1 / -1; }
+.ra-nearby-buttons { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.ra-nearby-buttons .ra-danger { color: #9b1c1c; }
+.ra-nearby-save { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; background: #fff; }
+@media (max-width: 640px) { .ra-nearby-list li { flex-direction: column; } .ra-nearby-buttons { flex-direction: row; } }
