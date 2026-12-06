@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment, Announcement } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean; seats?: number };
@@ -12,7 +12,7 @@ type Analytics = {
   branches: { name: string; value: number }[];
   registrationsByDay: { date: string; value: number }[];
 };
-type Section = "overview" | "participants" | "accommodation" | "email" | "events" | "analytics";
+type Section = "overview" | "participants" | "accommodation" | "email" | "announcements" | "events" | "analytics";
 type Capacity = AccommodationCapacity | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
@@ -534,7 +534,7 @@ export default function AdminDashboard() {
     return r.min > 1 ? `Teams of ${smallest === r.max ? r.max : `${smallest}–${r.max}`} · solo entries to pair` : `Individual or teams up to ${r.max}`;
   };
 
-  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["events", "Events"], ["analytics", "Analytics"]];
+  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["announcements", "Announcements"], ["events", "Events"], ["analytics", "Analytics"]];
 
   return (
     <main className="registration-admin">
@@ -820,6 +820,8 @@ export default function AdminDashboard() {
                 <EmailLog participants={participants} />
               </>
             )}
+
+            {section === "announcements" && <AnnouncementsAdmin />}
 
             {section === "events" && (
               <>
@@ -1230,4 +1232,135 @@ function EmailLog({ participants }: { participants: Participant[] }) {
       })}</tbody>
     </table></div>}
   </section>;
+}
+
+const ANNOUNCEMENT_CATEGORIES = ["General", "Important", "Registration", "Event Update", "Schedule"];
+const REGISTER_LINK = "https://genvision-registration.onrender.com/";
+type AnnouncementDraft = { title: string; description: string; category: string; publishDate: string; pinned: boolean; linkLabel: string; linkUrl: string };
+const toLocalInput = (iso?: string) => {
+  const d = iso ? new Date(iso) : new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const emptyDraft = (): AnnouncementDraft => ({ title: "", description: "", category: "General", publishDate: toLocalInput(), pinned: false, linkLabel: "", linkUrl: "" });
+
+// Announcements shown on the main site's home page. Same records as the main admin's Announcements tab.
+function AnnouncementsAdmin() {
+  const [items, setItems] = useState<Announcement[] | null>(null);
+  const [draft, setDraft] = useState<AnnouncementDraft>(emptyDraft);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+
+  async function load() {
+    setWorking("load");
+    try {
+      const response = await fetch("/api/registrations/announcements", { cache: "no-store" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not load announcements.", ok: false }); return; }
+      setItems(result.announcements || []);
+    } catch {
+      setNote({ text: "Could not reach the server.", ok: false });
+    } finally {
+      setWorking(null);
+    }
+  }
+  useEffect(() => { void load(); }, []);
+
+  const set = <K extends keyof AnnouncementDraft>(key: K, value: AnnouncementDraft[K]) => setDraft(d => ({ ...d, [key]: value }));
+  const reset = () => { setDraft(emptyDraft()); setEditing(null); };
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setWorking("save"); setNote(null);
+    try {
+      const response = await fetch(`/api/registrations/announcements${editing ? `/${editing}` : ""}`, {
+        method: editing ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draft, publishDate: new Date(draft.publishDate).toISOString() })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not save the announcement.", ok: false }); return; }
+      setNote({ text: editing ? "Announcement updated." : "Announcement published.", ok: true });
+      reset();
+      await load();
+    } catch {
+      setNote({ text: "Could not reach the server.", ok: false });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  function edit(a: Announcement) {
+    setEditing(a._id); setNote(null);
+    setDraft({ title: a.title, description: a.description, category: a.category || "General", publishDate: toLocalInput(a.publishDate), pinned: !!a.pinned, linkLabel: a.linkLabel || "", linkUrl: a.linkUrl || "" });
+  }
+
+  async function remove(a: Announcement) {
+    if (!window.confirm(`Delete the announcement "${a.title}"? This cannot be undone.`)) return;
+    setWorking(a._id); setNote(null);
+    try {
+      const response = await fetch(`/api/registrations/announcements/${a._id}`, { method: "DELETE" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not delete the announcement.", ok: false }); return; }
+      if (editing === a._id) reset();
+      setNote({ text: "Announcement deleted.", ok: true });
+      await load();
+    } catch {
+      setNote({ text: "Could not reach the server.", ok: false });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const scheduled = (iso: string) => new Date(iso).getTime() > Date.now();
+
+  return <>
+    <form className="registration-admin-entry ra-announce-form" onSubmit={save}>
+      <div className="ra-head"><h3>{editing ? "Edit announcement" : "New announcement"}</h3>{editing && <button type="button" onClick={reset}>Cancel edit</button>}</div>
+      <p className="ra-muted">Announcements appear on the main site&apos;s home page. Pinned ones show first.</p>
+      <label>Title<input value={draft.title} onChange={e => set("title", e.target.value)} maxLength={200} required /></label>
+      <label>Message<textarea value={draft.description} onChange={e => set("description", e.target.value)} rows={4} maxLength={4000} required /></label>
+      <div className="ra-announce-row">
+        <label>Category<select value={draft.category} onChange={e => set("category", e.target.value)}>
+          {ANNOUNCEMENT_CATEGORIES.map(c => <option key={c}>{c}</option>)}
+        </select></label>
+        <label>Publish on<input type="datetime-local" value={draft.publishDate} onChange={e => set("publishDate", e.target.value)} required /></label>
+      </div>
+      <div className="ra-announce-row">
+        <label>Button text (optional)<input value={draft.linkLabel} onChange={e => set("linkLabel", e.target.value)} maxLength={60} placeholder="e.g. Register now" /></label>
+        <label>Button link (optional)<input value={draft.linkUrl} onChange={e => set("linkUrl", e.target.value)} placeholder="https://… or /events" /></label>
+      </div>
+      <button type="button" className="ra-link-button" onClick={() => setDraft(d => ({ ...d, linkUrl: REGISTER_LINK, linkLabel: d.linkLabel || "Register now" }))}>Use the registration link</button>
+      <label className="ra-check"><input type="checkbox" checked={draft.pinned} onChange={e => set("pinned", e.target.checked)} /> Pin to the top</label>
+      <div className="ra-announce-actions">
+        <button type="submit" disabled={working === "save"}>{working === "save" ? "Saving…" : editing ? "Save changes" : "Publish announcement"}</button>
+        {note && <span role="status" className={note.ok ? "ra-ok" : "ra-error"}>{note.text}</span>}
+      </div>
+    </form>
+
+    <section className="registration-admin-entry">
+      <div className="ra-head"><h3>Announcements</h3>{items && <span className="ra-muted">{items.length}</span>}</div>
+      {!items && <p className="ra-muted">{working === "load" ? "Loading…" : "Not loaded."}</p>}
+      {items && !items.length && <p className="ra-muted">No announcements yet.</p>}
+      {items && items.length > 0 && <ul className="ra-announce-list">
+        {items.map(a => <li key={a._id} className={editing === a._id ? "editing" : ""}>
+          <div>
+            <strong>{a.title}</strong>
+            <div className="ra-announce-meta">
+              <span className="ra-badge neutral">{a.category || "General"}</span>
+              {a.pinned && <span className="ra-badge ok">Pinned</span>}
+              {scheduled(a.publishDate) && <span className="ra-badge warn">Scheduled</span>}
+              <span className="ra-muted">{when(a.publishDate)}</span>
+            </div>
+            <p>{a.description}</p>
+            {a.linkUrl && <p className="ra-muted">Button: {a.linkLabel || "Open link"} → <a href={a.linkUrl} target="_blank" rel="noreferrer">{a.linkUrl}</a></p>}
+          </div>
+          <div className="ra-announce-buttons">
+            <button type="button" onClick={() => edit(a)} disabled={!!working}>Edit</button>
+            <button type="button" className="ra-danger" onClick={() => remove(a)} disabled={!!working}>{working === a._id ? "Deleting…" : "Delete"}</button>
+          </div>
+        </li>)}
+      </ul>}
+    </section>
+  </>;
 }
