@@ -26,9 +26,9 @@ export default function Home() {
     <header className="topbar">
       <div className="brand">
         <button className="logo-secret-trigger" type="button" onClick={handleLogoClick} aria-label="Genvision" title="Genvision">
-          <img className="brand-logo" src="/genvision-logo.png" alt="Genvision logo" />
+          <img className="brand-logo" src="https://res.cloudinary.com/nlzahcrj/image/upload/w_320/v1796513057/genvision2027/hpmilqzmw0ipouybpvds.png" alt="Genvision logo" />
         </button>
-        <span>Genvision <b></b></span>
+        <span>Genvision 2027</span>
       </div>
       <a className="top-label" href={`${MAIN_SITE}/participant`}>Participant dashboard</a>
     </header>
