@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment, Announcement } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment, Announcement, Nearby, NearbyPlace } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean; seats?: number };
@@ -12,7 +12,7 @@ type Analytics = {
   branches: { name: string; value: number }[];
   registrationsByDay: { date: string; value: number }[];
 };
-type Section = "overview" | "participants" | "accommodation" | "email" | "announcements" | "events" | "analytics";
+type Section = "overview" | "participants" | "accommodation" | "email" | "announcements" | "nearby" | "events" | "analytics";
 type Capacity = AccommodationCapacity | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
@@ -534,7 +534,7 @@ export default function AdminDashboard() {
     return r.min > 1 ? `Teams of ${smallest === r.max ? r.max : `${smallest}–${r.max}`} · solo entries to pair` : `Individual or teams up to ${r.max}`;
   };
 
-  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["announcements", "Announcements"], ["events", "Events"], ["analytics", "Analytics"]];
+  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["announcements", "Announcements"], ["nearby", "Stay & Food"], ["events", "Events"], ["analytics", "Analytics"]];
 
   return (
     <main className="registration-admin">
@@ -822,6 +822,8 @@ export default function AdminDashboard() {
             )}
 
             {section === "announcements" && <AnnouncementsAdmin />}
+
+            {section === "nearby" && <NearbyAdmin />}
 
             {section === "events" && (
               <>
@@ -1362,5 +1364,109 @@ function AnnouncementsAdmin() {
         </li>)}
       </ul>}
     </section>
+  </>;
+}
+
+const blankPlace = (kind: "stay" | "food"): NearbyPlace => ({ kind, name: "", address: "", distance: "", price: "", details: "", phone: "", link: "" });
+
+// Places to stay and eat near IIT Bombay, shown on the main site's public "Stay & Food" page.
+function NearbyAdmin() {
+  const [data, setData] = useState<Nearby | null>(null);
+  const [kind, setKind] = useState<"stay" | "food">("stay");
+  const [dirty, setDirty] = useState(false);
+  const [working, setWorking] = useState<"load" | "save" | null>(null);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+
+  async function load() {
+    setWorking("load");
+    try {
+      const response = await fetch("/api/registrations/nearby", { cache: "no-store" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not load the places.", ok: false }); return; }
+      setData(result.nearby); setDirty(false);
+    } catch {
+      setNote({ text: "Could not reach the server.", ok: false });
+    } finally {
+      setWorking(null);
+    }
+  }
+  useEffect(() => { void load(); }, []);
+
+  const update = (next: Nearby) => { setData(next); setDirty(true); setNote(null); };
+  const items = data?.items || [];
+  const shown = items.map((item, index) => ({ item, index })).filter(x => x.item.kind === kind);
+  const setItem = (index: number, field: keyof NearbyPlace, value: string) => { if (data) update({ ...data, items: items.map((x, i) => i === index ? { ...x, [field]: value } : x) }); };
+  const remove = (index: number) => { if (data && window.confirm(`Remove "${items[index].name || "this place"}" from the list?`)) update({ ...data, items: items.filter((_, i) => i !== index) }); };
+  const move = (index: number, step: -1 | 1) => {
+    if (!data) return;
+    const pos = shown.findIndex(x => x.index === index);
+    const other = shown[pos + step];
+    if (!other) return;
+    const next = [...items];
+    [next[index], next[other.index]] = [next[other.index], next[index]];
+    update({ ...data, items: next });
+  };
+
+  async function save() {
+    if (!data) return;
+    setWorking("save"); setNote(null);
+    try {
+      const response = await fetch("/api/registrations/nearby", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not save the places.", ok: false }); return; }
+      setData(result.nearby); setDirty(false);
+      setNote({ text: "Saved. The Stay & Food page now shows this list.", ok: true });
+    } catch {
+      setNote({ text: "Could not reach the server.", ok: false });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  if (!data) return <section className="registration-admin-entry"><p className="ra-muted">{working === "load" ? "Loading…" : note?.text || "Not loaded."}</p></section>;
+
+  return <>
+    <section className="registration-admin-entry ra-nearby">
+      <div className="ra-head"><h3>Stay &amp; Food page</h3><a href={`${MAIN_SITE}/nearby`} target="_blank" rel="noreferrer">Open the public page ↗</a></div>
+      <p className="ra-muted">Everyone can see this page on the main site. Students awaiting payment, waitlisted or without a room also get a link to it.</p>
+      <label>Page title<input value={data.title} onChange={e => update({ ...data, title: e.target.value })} maxLength={120} /></label>
+      <label>Intro<textarea value={data.intro} onChange={e => update({ ...data, intro: e.target.value })} rows={3} maxLength={1000} /></label>
+    </section>
+
+    <section className="registration-admin-entry ra-nearby">
+      <div className="ra-head">
+        <div className="ra-nearby-kinds" role="group" aria-label="Stay or food">
+          <button type="button" aria-pressed={kind === "stay"} onClick={() => setKind("stay")}>Places to stay ({items.filter(x => x.kind === "stay").length})</button>
+          <button type="button" aria-pressed={kind === "food"} onClick={() => setKind("food")}>Places to eat ({items.filter(x => x.kind === "food").length})</button>
+        </div>
+        <button type="button" onClick={() => update({ ...data, items: [...items, blankPlace(kind)] })}>Add a place</button>
+      </div>
+      {!shown.length && <p className="ra-muted">No places yet.</p>}
+      <ol className="ra-nearby-list">
+        {shown.map(({ item, index }, pos) => <li key={index}>
+          <div className="ra-nearby-grid">
+            <label>Name<input value={item.name} onChange={e => setItem(index, "name", e.target.value)} maxLength={120} /></label>
+            <label>Price level<input value={item.price} onChange={e => setItem(index, "price", e.target.value)} maxLength={60} placeholder="e.g. Budget (₹)" /></label>
+            <label>Distance<input value={item.distance} onChange={e => setItem(index, "distance", e.target.value)} maxLength={80} placeholder="e.g. 5 min walk from the Main Gate" /></label>
+            <label>Phone<input value={item.phone} onChange={e => setItem(index, "phone", e.target.value)} maxLength={40} /></label>
+            <label className="ra-wide">Address<input value={item.address} onChange={e => setItem(index, "address", e.target.value)} maxLength={250} /></label>
+            <label className="ra-wide">Details<textarea value={item.details} onChange={e => setItem(index, "details", e.target.value)} rows={2} maxLength={500} /></label>
+            <label className="ra-wide">Website or booking link (optional)<input value={item.link} onChange={e => setItem(index, "link", e.target.value)} maxLength={500} placeholder="https://…" /></label>
+          </div>
+          <div className="ra-nearby-buttons">
+            <button type="button" onClick={() => move(index, -1)} disabled={pos === 0} aria-label="Move up">↑</button>
+            <button type="button" onClick={() => move(index, 1)} disabled={pos === shown.length - 1} aria-label="Move down">↓</button>
+            <button type="button" className="ra-danger" onClick={() => remove(index)}>Remove</button>
+          </div>
+        </li>)}
+      </ol>
+    </section>
+
+    <div className="ra-nearby-save">
+      <button type="button" onClick={save} disabled={working === "save" || !dirty}>{working === "save" ? "Saving…" : "Save changes"}</button>
+      {dirty && <span className="ra-muted">You have unsaved changes.</span>}
+      {note && <span role="status" className={note.ok ? "ra-ok" : "ra-error"}>{note.text}</span>}
+      {dirty && <button type="button" onClick={() => { if (window.confirm("Discard your unsaved changes?")) void load(); }}>Discard</button>}
+    </div>
   </>;
 }
