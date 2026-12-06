@@ -370,3 +370,26 @@ export async function announcementRequest(method: "GET" | "POST" | "PUT" | "DELE
   }
   return data;
 }
+
+// Nearby places to stay and eat, shown on the main site's "Stay & Food" page.
+export type NearbyPlace = { kind: "stay" | "food"; name: string; address: string; distance: string; price: string; details: string; phone: string; link: string };
+export type Nearby = { title: string; intro: string; items: NearbyPlace[] };
+export async function nearbyRequest(method: "GET" | "PUT", body?: Nearby): Promise<{ nearby: Nearby; saved: boolean }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/nearby`, {
+      method, headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      ...(body !== undefined && { body: JSON.stringify(body) }), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = response.status === 400;
+    throw new BridgeError(safe && data.message ? data.message : "Could not update the nearby places.", safe ? 400 : 502);
+  }
+  return data;
+}
