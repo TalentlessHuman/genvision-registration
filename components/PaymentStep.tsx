@@ -115,7 +115,7 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
     <div className="success-icon">✓</div>
     <div className="eyebrow">You're registered</div>
     <h2>One last step, <em>{name.trim().split(" ")[0]}</em></h2>
-    <p className="pay-lead">Your account is ready. You can pay the ₹{fee} registration fee{breakdown && breakdown.platform > 0 ? ` (₹${breakdown.base} + ₹${breakdown.platform} platform charges)` : ""} right now, or pay later from your dashboard. The registration fee is non-refundable.</p>
+    <p className="pay-lead">Your account is ready. You can pay the ₹{fee} registration fee{breakdown && breakdown.platform > 0 ? ` (₹${breakdown.base} + ₹${breakdown.platform} platform charges)` : ""} right now, or pay later from your dashboard. The fee includes breakfast, lunch and high tea on both event days. The registration fee is non-refundable.</p>
     <div className="cred-box">
       <div><small>Your login ID</small><strong>{account.loginId}</strong></div>
       <div><small>Temporary password</small><strong>{account.temporaryPassword}</strong></div>
