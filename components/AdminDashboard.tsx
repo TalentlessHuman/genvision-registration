@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment } from "@/lib/bridge";
 import { MAIN_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean; seats?: number };
@@ -76,6 +76,8 @@ export default function AdminDashboard() {
   const [mailSubject, setMailSubject] = useState("");
   const [mailBody, setMailBody] = useState("");
   const [sign, setSign] = useSignature();
+  const [mailFiles, setMailFiles] = useState<EmailAttachment[]>([]);
+  const mailBodyRef = useRef<HTMLTextAreaElement>(null);
   const [mailJob, setMailJob] = useState<EmailJob | null>(null);
   const [section, setSection] = useState<Section>("overview");
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
@@ -352,7 +354,7 @@ export default function AdminDashboard() {
     try {
       const response = await fetch("/api/registrations/email", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: recipients.map(p => p._id), subject, message: body, signName: sign.name, signRole: sign.role })
+        body: JSON.stringify({ ids: recipients.map(p => p._id), subject, message: body, signName: sign.name, signRole: sign.role, attachments: mailFiles })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setMessage(result.error || "Could not send the email."); return; }
@@ -372,7 +374,7 @@ export default function AdminDashboard() {
         const result = await response.json().catch(() => ({}));
         if (response.ok) {
           setMailJob(result.job);
-          if (result.job.status !== "sending") { setMailSubject(""); setMailBody(""); }
+          if (result.job.status !== "sending") { setMailSubject(""); setMailBody(""); setMailFiles([]); }
         } else setMailJob({ ...mailJob, status: "failed" });
       } catch { /* try again on the next tick */ setMailJob({ ...mailJob }); }
     }, 2000);
@@ -793,13 +795,16 @@ export default function AdminDashboard() {
                 <form className="registration-admin-entry ra-mail-compose" onSubmit={sendEmail}>
                   <h3>2. Write the email</h3>
                   <label>Subject<input value={mailSubject} maxLength={200} required onChange={e => setMailSubject(e.target.value)} placeholder="e.g. Hostel check-in details" /></label>
-                  <label>Message<textarea value={mailBody} maxLength={10000} required rows={9} onChange={e => setMailBody(e.target.value)}
-                    placeholder={"Write your message here. Leave a blank line between paragraphs."} /></label>
+                  <label>Message<textarea ref={mailBodyRef} value={mailBody} maxLength={10000} required rows={9} onChange={e => setMailBody(e.target.value)}
+                    placeholder={"Write your message here. Leave a blank line between paragraphs. Use the buttons below to add each person's details, like {firstName} or {events}."} /></label>
+                  <PlaceholderBar onInsert={token => insertToken(mailBodyRef.current, mailBody, setMailBody, token)} />
+                  <AttachmentPicker files={mailFiles} setFiles={setMailFiles} />
                   <div className="ra-sign">
                     <label>Your name<input value={sign.name} maxLength={80} onChange={e => setSign({ ...sign, name: e.target.value })} placeholder="e.g. Ravi Kumawat" /></label>
                     <label>Your role<input value={sign.role} maxLength={80} onChange={e => setSign({ ...sign, role: e.target.value })} placeholder="e.g. Overall Coordinator Genvision'27" /></label>
                   </div>
-                  <p className="ra-muted">Each email starts with "Dear &lt;name&gt;," and ends with "Regards," your name and role (or "Genvision 2027 Team" if left blank), the Symbiotek logo and "Symbiotek Council 2026-27, Biosciences and Bioengineering Dept., IIT Bombay." Links are sent as plain text.</p>
+                  <p className="ra-muted">Each email starts with "Dear &lt;name&gt;," and ends with "Regards," your name and role (or "Genvision 2027 Team" if left blank), the Symbiotek logo and "Symbiotek Council 2026-27, Biosciences and Bioengineering Dept., IIT Bombay." Placeholders like {"{events}"} are filled in for each person; attachments are sent as download links.</p>
+                  <EmailPreview people={recipients} subject={mailSubject} message={mailBody} sign={sign} attachments={mailFiles} />
                   <div className="ra-mail-actions">
                     <button type="submit" className="ra-send" disabled={!recipients.length || !mailSubject.trim() || !mailBody.trim() || saving === "email" || mailJob?.status === "sending"}>
                       {saving === "email" ? "Starting…" : `Send to ${recipients.length} ${recipients.length === 1 ? "person" : "people"}`}</button>
@@ -994,6 +999,8 @@ function PersonEmail({ p }: { p: Participant }) {
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState("");
   const [sign, setSign] = useSignature();
+  const [files, setFiles] = useState<EmailAttachment[]>([]);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!job || job.status !== "sending") return;
@@ -1003,7 +1010,7 @@ function PersonEmail({ p }: { p: Participant }) {
         const result = await response.json().catch(() => ({}));
         if (!response.ok) { setJob({ ...job, status: "failed" }); return; }
         setJob(result.job);
-        if (result.job.status === "done" && result.job.sent > 0) { setSubject(""); setBody(""); }
+        if (result.job.status === "done" && result.job.sent > 0) { setSubject(""); setBody(""); setFiles([]); }
       } catch { setJob({ ...job }); }
     }, 1500);
     return () => clearTimeout(timer);
@@ -1017,7 +1024,7 @@ function PersonEmail({ p }: { p: Participant }) {
     setSending(true); setNote(""); setJob(null);
     try {
       const response = await fetch("/api/registrations/email", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [p._id], subject: s, message: m, signName: sign.name, signRole: sign.role })
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [p._id], subject: s, message: m, signName: sign.name, signRole: sign.role, attachments: files })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setNote(result.error || "Could not send the email."); return; }
@@ -1040,17 +1047,118 @@ function PersonEmail({ p }: { p: Participant }) {
   return <form className="ra-mail-compose ra-person-mail" onSubmit={send}>
     <p className="ra-muted">To {p.fullName} &lt;{p.email}&gt;. It starts with “Dear {p.fullName},” and ends with your sign-off, the Symbiotek logo and council line.</p>
     <label>Subject<input value={subject} maxLength={200} required onChange={e => setSubject(e.target.value)} /></label>
-    <label>Message<textarea value={body} maxLength={10000} required rows={6} onChange={e => setBody(e.target.value)} /></label>
+    <label>Message<textarea ref={bodyRef} value={body} maxLength={10000} required rows={6} onChange={e => setBody(e.target.value)} /></label>
+    <PlaceholderBar onInsert={token => insertToken(bodyRef.current, body, setBody, token)} />
+    <AttachmentPicker files={files} setFiles={setFiles} />
     <div className="ra-sign">
       <label>Your name<input value={sign.name} maxLength={80} onChange={e => setSign({ ...sign, name: e.target.value })} placeholder="e.g. Ravi Kumawat" /></label>
       <label>Your role<input value={sign.role} maxLength={80} onChange={e => setSign({ ...sign, role: e.target.value })} placeholder="e.g. Overall Coordinator Genvision'27" /></label>
     </div>
+    <EmailPreview people={[p]} subject={subject} message={body} sign={sign} attachments={files} />
     <div className="ra-person-mail-actions">
       <button type="submit" disabled={sending || job?.status === "sending" || !subject.trim() || !body.trim()}>{sending || job?.status === "sending" ? "Sending…" : "Send email"}</button>
       <button type="button" onClick={() => { setOpen(false); }}>Close</button>
       {status && <span className="ra-muted" role="status">{status}</span>}
     </div>
   </form>;
+}
+
+// ---- Email extras: placeholders, attachments (as download links) and preview ----
+const PLACEHOLDERS: [string, string][] = [
+  ["name", "Full name"], ["firstName", "First name"], ["loginId", "Login ID"], ["college", "College"],
+  ["events", "Events they are registered for, with team names"], ["teams", "Team names"], ["payment", "Payment status"],
+  ["accommodation", "Accommodation status"], ["room", "Hostel and room, if allotted"]
+];
+
+// Inserts a placeholder where the cursor is in the message box.
+function insertToken(box: HTMLTextAreaElement | null, value: string, setValue: (v: string) => void, token: string) {
+  const start = box?.selectionStart ?? value.length, end = box?.selectionEnd ?? value.length;
+  setValue(value.slice(0, start) + token + value.slice(end));
+  requestAnimationFrame(() => { if (box) { box.focus(); box.setSelectionRange(start + token.length, start + token.length); } });
+}
+
+function PlaceholderBar({ onInsert }: { onInsert: (token: string) => void }) {
+  return <div className="ra-placeholders">
+    <span className="ra-muted">Insert each person's:</span>
+    {PLACEHOLDERS.map(([key, label]) => <button type="button" key={key} title={label} onClick={() => onInsert(`{${key}}`)}>{`{${key}}`}</button>)}
+  </div>;
+}
+
+function AttachmentPicker({ files, setFiles }: { files: EmailAttachment[]; setFiles: (next: EmailAttachment[]) => void }) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  async function pick(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { setError("Files must be 10 MB or smaller."); return; }
+    setUploading(true); setError("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/registrations/email/attachment", { method: "POST", body: form });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(result.error || "The file could not be uploaded."); return; }
+      setFiles([...files, result.attachment]);
+    } catch {
+      setError("Could not reach the server. Try again.");
+    } finally {
+      setUploading(false);
+    }
+  }
+  return <div className="ra-attach">
+    <label className="ra-attach-button">
+      {uploading ? "Uploading…" : "Attach file"}
+      <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={pick} disabled={uploading || files.length >= 5} hidden />
+    </label>
+    <span className="ra-muted">PDF or image, up to 10 MB each, at most 5. Sent as download links.</span>
+    {files.length > 0 && <ul>{files.map((f, i) => <li key={f.url}>
+      <a href={f.url} target="_blank" rel="noopener noreferrer">{f.name}</a>
+      <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))}>Remove</button>
+    </li>)}</ul>}
+    {error && <p className="ra-pay-note" role="alert">{error}</p>}
+  </div>;
+}
+
+function EmailPreview({ people, subject, message, sign, attachments }: {
+  people: Participant[]; subject: string; message: string; sign: { name: string; role: string }; attachments: EmailAttachment[];
+}) {
+  const [who, setWho] = useState("");
+  const [preview, setPreview] = useState<{ to: string; subject: string; html: string } | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const id = people.some(p => p._id === who) ? who : people[0]?._id || "";
+  async function show() {
+    if (!id) return;
+    setLoading(true); setError("");
+    try {
+      const response = await fetch("/api/registrations/email/preview", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, subject, message, signName: sign.name, signRole: sign.role, attachments })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setPreview(null); setError(result.error || "Could not prepare the preview."); return; }
+      setPreview(result);
+    } catch {
+      setError("Could not reach the server. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return <div className="ra-preview">
+    <div className="ra-preview-bar">
+      {people.length > 1 && <label>Preview as<select value={id} onChange={e => { setWho(e.target.value); setPreview(null); }}>
+        {people.slice(0, 500).map(p => <option key={p._id} value={p._id}>{p.fullName}</option>)}
+      </select></label>}
+      <button type="button" onClick={show} disabled={!id || !subject.trim() || !message.trim() || loading}>{loading ? "Preparing…" : preview ? "Refresh preview" : "Preview email"}</button>
+      {preview && <button type="button" onClick={() => setPreview(null)}>Hide preview</button>}
+    </div>
+    {error && <p className="ra-pay-note" role="alert">{error}</p>}
+    {preview && <div className="ra-preview-box">
+      <p><strong>To:</strong> {preview.to}<br /><strong>Subject:</strong> {preview.subject}</p>
+      <iframe title="Email preview" sandbox="" srcDoc={`<base target="_blank"><div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#222">${preview.html}</div>`} />
+    </div>}
+  </div>;
 }
 
 // Email log: what the mail service (Brevo) did with each email in the last few days.
