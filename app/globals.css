@@ -407,3 +407,6 @@ body:has(.page-shell) { background-color: #052b26; min-height: 100vh; }
 .page-shell :is(.top-label, .required-note, .step, .eyebrow, .optional-tag, .footer, .privacy-note, .consent) { font-family: inherit; }
 .page-shell > .form-section a, .page-shell > .form-section p { color: var(--gv-cream); }
 .page-shell .pay-panel .step { display: block; text-align: center; }
+
+/* Cancellation reason under the accommodation status */
+.ra-cancel-reason { display: block; margin-top: 4px; max-width: 220px; white-space: normal; }
