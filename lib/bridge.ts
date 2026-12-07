@@ -393,20 +393,3 @@ export async function nearbyRequest(method: "GET" | "PUT", body?: Nearby): Promi
   }
   return data;
 }
-
-// Re-checks Pending and Waitlisted room requests against the room limits on the main site.
-export async function rebalanceAccommodation(): Promise<{ toPending: number; toWaitlist: number }> {
-  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
-  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
-  let response: Response;
-  try {
-    response = await fetch(`${MAIN_PORTAL_API}/external/accommodation/rebalance`, {
-      method: "POST", headers: { "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
-    });
-  } catch {
-    throw new BridgeError("The participant service is unavailable.", 502);
-  }
-  const data = await response.json().catch(() => ({} as any));
-  if (!response.ok) throw new BridgeError("Could not update the waitlist.", 502);
-  return { toPending: Number(data.toPending) || 0, toWaitlist: Number(data.toWaitlist) || 0 };
-}
