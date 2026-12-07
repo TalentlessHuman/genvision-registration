@@ -286,6 +286,8 @@ export default function AdminDashboard() {
       if (answer === null) return;
       reason = answer.trim().slice(0, 300);
     }
+    if (person.accommodation?.status === "allotted" && (status === "pending" || status === "waitlisted")
+      && !window.confirm(`Move ${person.fullName} to ${status === "pending" ? "Pending" : "Waitlisted"}? Their room${person.accommodation.location ? ` (${person.accommodation.location})` : ""} will be freed.`)) return;
     setSaving(person._id);
     setMessage("");
     try {
@@ -297,26 +299,6 @@ export default function AdminDashboard() {
       setParticipants(list => list.map(p => p._id === person._id ? { ...p, accommodation: result.accommodation } : p));
       setRooms(r => { const next = { ...r }; delete next[person._id]; return next; });
       setMessage(`${person.fullName}: accommodation ${accLabel(result.accommodation.status).toLowerCase()}${result.accommodation.location ? ` (${result.accommodation.location})` : ""}.`);
-      void load();
-    } catch {
-      setMessage("Could not reach the server. Refresh before retrying.");
-    } finally {
-      setSaving(null);
-    }
-  }
-
-  async function rebalanceWaitlist() {
-    if (!window.confirm("Update Pending and Waitlisted students from the rooms available?\n\nIf Pending + Allotted is over a room limit, the latest-paid Pending students move to Waitlisted. If places are free, the earliest-paid Waitlisted students move to Pending. Allotted rooms are not changed.")) return;
-    setSaving("rebalance");
-    setMessage("");
-    try {
-      const response = await fetch("/api/registrations/accommodation/rebalance", { method: "POST" });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) { setMessage(result.error || "Could not update the waitlist."); return; }
-      const toPending = Number(result.toPending) || 0, toWaitlist = Number(result.toWaitlist) || 0;
-      setMessage(toPending || toWaitlist
-        ? `Waitlist updated: ${toPending} moved to Pending, ${toWaitlist} moved to Waitlisted.`
-        : "Waitlist checked: nobody needed to move.");
       void load();
     } catch {
       setMessage("Could not reach the server. Refresh before retrying.");
@@ -748,9 +730,6 @@ export default function AdminDashboard() {
                   <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
                     <option value="requested">All requests</option><option value="pending">Pending</option><option value="awaiting_payment">Awaiting payment</option><option value="waitlisted">Waitlisted</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
                   </select></label>
-                  <button type="button" onClick={() => void rebalanceWaitlist()} disabled={busy || saving === "rebalance"}>
-                    {saving === "rebalance" ? "Updating…" : "Update waitlist from available rooms"}
-                  </button>
                   <button type="button" onClick={() => void exportAccommodation().catch(() => setMessage("Could not export accommodation."))} disabled={busy || !accVisible.length}>
                     Export Excel ({accVisible.length})
                   </button>
@@ -780,6 +759,8 @@ export default function AdminDashboard() {
                             onClick={() => void setAccommodation(p, "allotted")}>{st === "allotted" ? "Update room" : "Allot"}</button>}
                           {canAssign && st === "cancelled" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Reopen</button>}
                           {st === "waitlisted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Move to pending</button>}
+                          {st === "allotted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Send to pending</button>}
+                          {st === "allotted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "waitlisted")}>Send to waitlist</button>}
                           {st !== "cancelled" && <button type="button" className="admin-danger" disabled={working} onClick={() => void setAccommodation(p, "cancelled")}>Cancel</button>}
                         </td>
                       </tr>;
