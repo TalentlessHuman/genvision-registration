@@ -410,3 +410,11 @@ body:has(.page-shell) { background-color: #052b26; min-height: 100vh; }
 
 /* Cancellation reason under the accommodation status */
 .ra-cancel-reason { display: block; margin-top: 4px; max-width: 220px; white-space: normal; }
+
+/* Accommodation table: readable columns and compact action buttons */
+.ra-acc-table td:first-child { min-width: 120px; }
+.ra-acc-table td:nth-child(2) { white-space: nowrap; }
+.ra-acc-table td:nth-child(4) { min-width: 110px; }
+.registration-admin .ra-acc-table .ra-room { min-width: 130px; }
+.registration-admin .ra-table.ra-acc-table td.ra-actions { white-space: normal; min-width: 230px; }
+.registration-admin .ra-table.ra-acc-table td.ra-actions button { margin: 0 4px 6px 0; padding: 5px 9px; min-height: 0; font-size: .8rem; line-height: 1.3; }
