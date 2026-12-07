@@ -280,18 +280,43 @@ export default function AdminDashboard() {
   async function setAccommodation(person: Participant, status: "pending" | "waitlisted" | "allotted" | "cancelled") {
     const location = (rooms[person._id] ?? person.accommodation?.location ?? "").trim();
     if (status === "allotted" && !location) { setMessage(`Enter the hostel and room for ${person.fullName} before allotting.`); return; }
-    if (status === "cancelled" && !window.confirm(`Cancel accommodation for ${person.fullName}? Their room will be freed.`)) return;
+    let reason = "";
+    if (status === "cancelled") {
+      const answer = window.prompt(`Cancel accommodation for ${person.fullName}? Their room will be freed.\n\nReason shown to the student (optional):`, "");
+      if (answer === null) return;
+      reason = answer.trim().slice(0, 300);
+    }
     setSaving(person._id);
     setMessage("");
     try {
       const response = await fetch(`/api/registrations/${encodeURIComponent(person._id)}/accommodation`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, location })
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, location, reason })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setMessage(result.error || "Could not update accommodation."); return; }
       setParticipants(list => list.map(p => p._id === person._id ? { ...p, accommodation: result.accommodation } : p));
       setRooms(r => { const next = { ...r }; delete next[person._id]; return next; });
       setMessage(`${person.fullName}: accommodation ${accLabel(result.accommodation.status).toLowerCase()}${result.accommodation.location ? ` (${result.accommodation.location})` : ""}.`);
+      void load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function rebalanceWaitlist() {
+    if (!window.confirm("Update Pending and Waitlisted students from the rooms available?\n\nIf Pending + Allotted is over a room limit, the latest-paid Pending students move to Waitlisted. If places are free, the earliest-paid Waitlisted students move to Pending. Allotted rooms are not changed.")) return;
+    setSaving("rebalance");
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/accommodation/rebalance", { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not update the waitlist."); return; }
+      const toPending = Number(result.toPending) || 0, toWaitlist = Number(result.toWaitlist) || 0;
+      setMessage(toPending || toWaitlist
+        ? `Waitlist updated: ${toPending} moved to Pending, ${toWaitlist} moved to Waitlisted.`
+        : "Waitlist checked: nobody needed to move.");
       void load();
     } catch {
       setMessage("Could not reach the server. Refresh before retrying.");
@@ -723,6 +748,9 @@ export default function AdminDashboard() {
                   <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
                     <option value="requested">All requests</option><option value="pending">Pending</option><option value="awaiting_payment">Awaiting payment</option><option value="waitlisted">Waitlisted</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
                   </select></label>
+                  <button type="button" onClick={() => void rebalanceWaitlist()} disabled={busy || saving === "rebalance"}>
+                    {saving === "rebalance" ? "Updating…" : "Update waitlist from available rooms"}
+                  </button>
                   <button type="button" onClick={() => void exportAccommodation().catch(() => setMessage("Could not export accommodation."))} disabled={busy || !accVisible.length}>
                     Export Excel ({accVisible.length})
                   </button>
@@ -740,7 +768,8 @@ export default function AdminDashboard() {
                         <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.gender || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
                         <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
                         <td>{p.collegeId ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">View</a> : <span className="ra-muted">—</span>}</td>
-                        <td><span className={`ra-badge ${accBadge(st)}`}>{accLabel(st)}</span></td>
+                        <td><span className={`ra-badge ${accBadge(st)}`}>{accLabel(st)}</span>
+                          {st === "cancelled" && p.accommodation?.cancelReason && <small className="ra-muted ra-cancel-reason">Reason: {p.accommodation.cancelReason}</small>}</td>
                         <td>{canAssign && st !== "cancelled"
                           ? <input className="ra-room" aria-label={`Hostel and room for ${p.fullName}`} value={room} maxLength={160}
                               placeholder="e.g. Hostel 12, Room 204" onChange={e => setRooms(r => ({ ...r, [p._id]: e.target.value }))} />
