@@ -49,7 +49,7 @@ export async function createParticipantAccount(payload: NewAccount): Promise<Cre
 
 export type AccommodationStatus = "not_requested" | "awaiting_payment" | "pending" | "waitlisted" | "allotted" | "cancelled";
 export type PaymentInfo = { method: string; transactionId: string; orderId: string; amount: number | null; paidAt: string | null; receipt: string };
-export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string };
+export type Accommodation = { requested: boolean; status: AccommodationStatus; location: string; cancelReason?: string };
 export type RoomCount = { cap: number; reserved: number };
 export type AccommodationCapacity = { male: RoomCount; female: RoomCount };
 export type PaymentsState = { paused: boolean; message: string };
@@ -96,14 +96,14 @@ export async function deleteParticipant(id: string) {
 
 // Updates a participant's accommodation on the main site, which enforces the rules
 // (payment confirmed, no school students, capacity limits) and returns a readable reason.
-export async function updateAccommodation(id: string, status: "pending" | "waitlisted" | "allotted" | "cancelled", location: string): Promise<Accommodation> {
+export async function updateAccommodation(id: string, status: "pending" | "waitlisted" | "allotted" | "cancelled", location: string, reason = ""): Promise<Accommodation> {
   const secret = process.env.REGISTRATION_BRIDGE_SECRET;
   if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
   let response: Response;
   try {
     response = await fetch(`${MAIN_PORTAL_API}/external/participants/${encodeURIComponent(id)}/accommodation`, {
       method: "PATCH", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
-      body: JSON.stringify({ status, location }), cache: "no-store", signal: AbortSignal.timeout(75000)
+      body: JSON.stringify({ status, location, reason }), cache: "no-store", signal: AbortSignal.timeout(75000)
     });
   } catch {
     throw new BridgeError("The participant service is unavailable.", 502);
@@ -392,4 +392,21 @@ export async function nearbyRequest(method: "GET" | "PUT", body?: Nearby): Promi
     throw new BridgeError(safe && data.message ? data.message : "Could not update the nearby places.", safe ? 400 : 502);
   }
   return data;
+}
+
+// Re-checks Pending and Waitlisted room requests against the room limits on the main site.
+export async function rebalanceAccommodation(): Promise<{ toPending: number; toWaitlist: number }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/accommodation/rebalance`, {
+      method: "POST", headers: { "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) throw new BridgeError("Could not update the waitlist.", 502);
+  return { toPending: Number(data.toPending) || 0, toWaitlist: Number(data.toWaitlist) || 0 };
 }
