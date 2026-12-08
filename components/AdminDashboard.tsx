@@ -288,6 +288,8 @@ export default function AdminDashboard() {
     }
     if (person.accommodation?.status === "allotted" && (status === "pending" || status === "waitlisted")
       && !window.confirm(`Move ${person.fullName} to ${status === "pending" ? "Pending" : "Waitlisted"}? Their room${person.accommodation.location ? ` (${person.accommodation.location})` : ""} will be freed.`)) return;
+    if (person.accommodation?.status === "pending" && status === "waitlisted"
+      && !window.confirm(`Move ${person.fullName} from Pending to Waitlisted?`)) return;
     setSaving(person._id);
     setMessage("");
     try {
@@ -759,6 +761,7 @@ export default function AdminDashboard() {
                             onClick={() => void setAccommodation(p, "allotted")}>{st === "allotted" ? "Update room" : "Allot"}</button>}
                           {canAssign && st === "cancelled" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Reopen</button>}
                           {st === "waitlisted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Move to pending</button>}
+                          {st === "pending" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "waitlisted")}>Send to waitlist</button>}
                           {st === "allotted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Send to pending</button>}
                           {st === "allotted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "waitlisted")}>Send to waitlist</button>}
                           {st !== "cancelled" && <button type="button" className="admin-danger" disabled={working} onClick={() => void setAccommodation(p, "cancelled")}>Cancel</button>}
