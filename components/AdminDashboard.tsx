@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment, Announcement, Nearby, NearbyPlace } from "@/lib/bridge";
-import { MAIN_SITE } from "@/lib/site";
+import { MAIN_SITE, PUBLIC_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean; seats?: number };
 type Analytics = {
@@ -1440,7 +1440,7 @@ function NearbyAdmin() {
 
   return <>
     <section className="registration-admin-entry ra-nearby">
-      <div className="ra-head"><h3>Stay &amp; Food page</h3><a href={`${MAIN_SITE}/nearby`} target="_blank" rel="noreferrer">Open the public page ↗</a></div>
+      <div className="ra-head"><h3>Stay &amp; Food page</h3><a href={`${PUBLIC_SITE}stay-food.html`} target="_blank" rel="noreferrer">Open the public page ↗</a></div>
       <p className="ra-muted">Everyone can see this page on the main site. Students awaiting payment, waitlisted or without a room also get a link to it.</p>
       <label>Page title<input value={data.title} onChange={e => update({ ...data, title: e.target.value })} maxLength={120} /></label>
       <label>Intro<textarea value={data.intro} onChange={e => update({ ...data, intro: e.target.value })} rows={3} maxLength={1000} /></label>
