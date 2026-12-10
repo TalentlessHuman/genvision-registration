@@ -54,6 +54,7 @@ export type RoomCount = { cap: number; reserved: number };
 export type AccommodationCapacity = { male: RoomCount; female: RoomCount };
 export type PaymentsState = { paused: boolean; message: string };
 export type RegistrationsState = { paused: boolean; message: string };
+export type AccommodationRequestsState = { closed: boolean; message: string };
 
 export type Participant = {
   _id: string; fullName: string; email: string; mobile: string; whatsapp?: string;
@@ -85,6 +86,7 @@ export async function getParticipants(): Promise<{
   accommodationCapacity?: AccommodationCapacity;
   payments?: PaymentsState;
   registrations?: RegistrationsState;
+  accommodationRequests?: AccommodationRequestsState;
 }> {
   const response = await participantRequest();
   return response.json();
@@ -286,6 +288,27 @@ export async function setRegistrations(state: { paused: boolean; message?: strin
     throw new BridgeError(safe && data.message ? data.message : "Could not update registrations.", safe ? 400 : 502);
   }
   return data.registrations;
+}
+
+// Closes or reopens new accommodation requests on the main site (students who already asked keep their place).
+export async function setAccommodationRequests(state: { closed: boolean; message?: string }): Promise<AccommodationRequestsState> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/accommodation-requests`, {
+      method: "PUT", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify(state), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = response.status === 400;
+    throw new BridgeError(safe && data.message ? data.message : "Could not update accommodation requests.", safe ? 400 : 502);
+  }
+  return data.accommodationRequests;
 }
 
 // Pauses or resumes new payments on the main site (in-progress payments can still be confirmed).
