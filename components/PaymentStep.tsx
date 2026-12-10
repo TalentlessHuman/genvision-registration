@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { MAIN_SITE, MAIN_PORTAL_API } from "@/lib/site";
+import { MAIN_SITE, MAIN_PORTAL_API, PUBLIC_SITE } from "@/lib/site";
 
 declare global { interface Window { Razorpay?: any } }
 
@@ -43,11 +43,13 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
   const [paid, setPaid] = useState(false);
   const [pausedNote, setPausedNote] = useState<string | null>(null);
   const [roomsFull, setRoomsFull] = useState(false);
+  // Admins can close accommodation requests; then the form offers no room request at all.
+  const [accClosedNote, setAccClosedNote] = useState<string | null>(null);
   const [waitlisted, setWaitlisted] = useState(false);
   const auth = { "Content-Type": "application/json", Authorization: `Bearer ${account.paymentToken}` };
 
   useEffect(() => {
-    fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); if (c?.baseFee) setBreakdown({ base: c.baseFee, platform: c.platformCharge || 0 }); setPausedNote(c?.paymentsPaused ? (c.paymentsPausedMessage || "Payments are paused right now. Please check back later.") : null); setRoomsFull(!!c?.accommodationFull?.[String(gender || "").trim().toLowerCase()]); }).catch(() => {});
+    fetch(`${MAIN_PORTAL_API}/config`).then(r => r.json()).then(c => { if (c?.fee) setFee(c.fee); if (c?.baseFee) setBreakdown({ base: c.baseFee, platform: c.platformCharge || 0 }); setPausedNote(c?.paymentsPaused ? (c.paymentsPausedMessage || "Payments are paused right now. Please check back later.") : null); setRoomsFull(!!c?.accommodationFull?.[String(gender || "").trim().toLowerCase()]); setAccClosedNote(c?.accommodationClosed ? (c.accommodationClosedMessage || "We are not accepting new accommodation requests.") : null); }).catch(() => {});
   }, []);
 
   const saveDetails = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -132,6 +134,9 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
         {school ? <>
           <input type="hidden" name="accommodationRequested" value="no" />
           <p className="field-hint">{schoolAccommodationMessage}</p>
+        </> : accClosedNote ? <>
+          <input type="hidden" name="accommodationRequested" value="no" />
+          <div className="paused-note" role="status"><strong>Accommodation requests are closed.</strong> {accClosedNote} <a href={`${PUBLIC_SITE}stay-food.html`} target="_blank" rel="noreferrer">See places to stay and eat nearby</a>.</div>
         </> : <><label>Accommodation (only for outstation students, subject to availability)
           <select name="accommodationRequested" required>
             <option value="">Select Yes or No</option><option value="yes">Yes, I'm an outstation student and need accommodation</option><option value="no">No</option>
