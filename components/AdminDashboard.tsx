@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, EmailJob, EmailLogRow, EmailAttachment, Announcement, Nearby, NearbyPlace } from "@/lib/bridge";
+import type { Participant, AccommodationStatus, AccommodationCapacity, PaymentsState, RegistrationsState, AccommodationRequestsState, EmailJob, EmailLogRow, EmailAttachment, Announcement, Nearby, NearbyPlace } from "@/lib/bridge";
 import { MAIN_SITE, PUBLIC_SITE } from "@/lib/site";
 
 type EventRule = { min: number; max: number; active?: boolean; seats?: number };
@@ -67,6 +67,8 @@ export default function AdminDashboard() {
   const [pauseNote, setPauseNote] = useState<string | null>(null);
   const [registrations, setRegistrationsState] = useState<RegistrationsState | null>(null);
   const [regNote, setRegNote] = useState<string | null>(null);
+  const [accRequests, setAccRequests] = useState<AccommodationRequestsState | null>(null);
+  const [accNote, setAccNote] = useState<string | null>(null);
   // Email centre
   const [mailEvents, setMailEvents] = useState<string[]>([]);
   const [mailNoEvents, setMailNoEvents] = useState(false);
@@ -120,6 +122,7 @@ export default function AdminDashboard() {
       setCapacity(result.accommodationCapacity || null);
       setPaymentsState(result.payments || null);
       setRegistrationsState(result.registrations || null);
+      setAccRequests(result.accommodationRequests || null);
       setLoadedAt(new Date());
     } catch (error) {
       setSignedIn(previous => previous ?? false);
@@ -302,6 +305,28 @@ export default function AdminDashboard() {
       setRooms(r => { const next = { ...r }; delete next[person._id]; return next; });
       setMessage(`${person.fullName}: accommodation ${accLabel(result.accommodation.status).toLowerCase()}${result.accommodation.location ? ` (${result.accommodation.location})` : ""}.`);
       void load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function toggleAccommodationRequests(closed: boolean) {
+    const note = (accNote ?? accRequests?.message ?? "").trim();
+    if (closed && !accRequests?.closed && !window.confirm("Close accommodation requests? Students will no longer be able to ask for a room (not even for the waitlist). Students who already asked keep their place: Pending and Waitlisted stay as they are, and unpaid requests are still checked when they pay.")) return;
+    if (!closed && !window.confirm("Reopen accommodation requests? Students will be able to ask for a room again right away (and join the waitlist if rooms are full).")) return;
+    setSaving("accRequests");
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/accommodation-requests", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ closed, message: note })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not update accommodation requests."); return; }
+      setAccRequests(result.accommodationRequests);
+      setAccNote(null);
+      setMessage(closed ? "Accommodation requests are closed." : "Accommodation requests are open again.");
     } catch {
       setMessage("Could not reach the server. Refresh before retrying.");
     } finally {
@@ -717,6 +742,23 @@ export default function AdminDashboard() {
                   ))}</tbody>
                 </table></div>
                 <p className="ra-muted">Rooms can be allotted once a participant has paid. Class 11 and 12 students are not offered accommodation.</p>
+                {accRequests && <section className="registration-admin-entry">
+                  <div className="ra-head"><h3>Accommodation requests</h3>
+                    <span className={`ra-badge ${accRequests.closed ? "" : "ok"}`}>{accRequests.closed ? "Closed" : "Open"}</span></div>
+                  <div className="ra-payments">
+                    <p className="ra-muted ra-state">{accRequests.closed
+                      ? "Students can't ask for a room any more, not even for the waitlist; they see the note below. Students who already asked keep their place, and unpaid requests are still checked (Pending or Waitlisted) when they pay."
+                      : "Students can ask for a room. If rooms are full they join the waitlist. Closing stops new requests; students who already asked are not affected."}</p>
+                    <label className="ra-grow">Note shown to students while closed
+                      <input value={accNote ?? accRequests.message} maxLength={300} placeholder="Accommodation requests are closed. We are not accepting new accommodation requests."
+                        onChange={e => setAccNote(e.target.value)} /></label>
+                    {accRequests.closed
+                      ? <button type="button" disabled={saving === "accRequests"} onClick={() => void toggleAccommodationRequests(true)} hidden={accNote === null}>Update note</button>
+                      : null}
+                    <button type="button" className={accRequests.closed ? "" : "admin-danger"} disabled={saving === "accRequests"}
+                      onClick={() => void toggleAccommodationRequests(!accRequests.closed)}>{saving === "accRequests" ? "Saving…" : accRequests.closed ? "Reopen accommodation requests" : "Close accommodation requests"}</button>
+                  </div>
+                </section>}
                 {capacity && <form className="ra-capacity" onSubmit={saveCapacity}>
                   <strong>Room limits</strong>
                   <label>Male<input type="number" min={capacity.male.reserved} step={1} required value={capDraft?.male ?? String(capacity.male.cap)}
