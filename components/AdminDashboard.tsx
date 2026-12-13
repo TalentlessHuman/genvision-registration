@@ -69,6 +69,8 @@ export default function AdminDashboard() {
   const [regNote, setRegNote] = useState<string | null>(null);
   const [accRequests, setAccRequests] = useState<AccommodationRequestsState | null>(null);
   const [accNote, setAccNote] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<string[] | null>(null);
+  const [blockedText, setBlockedText] = useState<string | null>(null);
   // Email centre
   const [mailEvents, setMailEvents] = useState<string[]>([]);
   const [mailNoEvents, setMailNoEvents] = useState(false);
@@ -123,6 +125,7 @@ export default function AdminDashboard() {
       setPaymentsState(result.payments || null);
       setRegistrationsState(result.registrations || null);
       setAccRequests(result.accommodationRequests || null);
+      setBlocked(Array.isArray(result.blockedContacts) ? result.blockedContacts : null);
       setLoadedAt(new Date());
     } catch (error) {
       setSignedIn(previous => previous ?? false);
@@ -327,6 +330,24 @@ export default function AdminDashboard() {
       setAccRequests(result.accommodationRequests);
       setAccNote(null);
       setMessage(closed ? "Accommodation requests are closed." : "Accommodation requests are open again.");
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function saveBlocked() {
+    const contacts = (blockedText ?? (blocked || []).join("\n")).split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+    setSaving("blocked");
+    setMessage("");
+    try {
+      const response = await fetch("/api/registrations/blocked", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contacts }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not update the blocked list."); return; }
+      setBlocked(result.blockedContacts);
+      setBlockedText(null);
+      setMessage(`Blocked list saved (${result.blockedContacts.length}).`);
     } catch {
       setMessage("Could not reach the server. Refresh before retrying.");
     } finally {
@@ -634,6 +655,17 @@ export default function AdminDashboard() {
                       : null}
                     <button type="button" className={registrations.paused ? "" : "admin-danger"} disabled={saving === "registrations"}
                       onClick={() => void toggleRegistrations(!registrations.paused)}>{saving === "registrations" ? "Saving…" : registrations.paused ? "Resume registrations" : "Pause registrations"}</button>
+                  </div>
+                </section>}
+
+                {blocked && <section className="registration-admin-entry">
+                  <div className="ra-head"><h3>Blocked from registering</h3>
+                    <span className="ra-badge">{blocked.length}</span></div>
+                  <div className="ra-payments">
+                    <p className="ra-muted ra-state">Emails or mobile numbers (one per line) that can't register. They see "Registration is already full, so you can't register." Numbers match with or without +91. Accounts that already exist are not removed.</p>
+                    <label className="ra-grow">Blocked emails and numbers
+                      <textarea rows={4} value={blockedText ?? blocked.join("\n")} onChange={e => setBlockedText(e.target.value)} placeholder={"name@example.com\n9876543210"} /></label>
+                    <button type="button" disabled={saving === "blocked" || blockedText === null} onClick={() => void saveBlocked()}>{saving === "blocked" ? "Saving…" : "Save blocked list"}</button>
                   </div>
                 </section>}
 
