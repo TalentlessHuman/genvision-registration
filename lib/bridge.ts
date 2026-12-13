@@ -87,6 +87,7 @@ export async function getParticipants(): Promise<{
   payments?: PaymentsState;
   registrations?: RegistrationsState;
   accommodationRequests?: AccommodationRequestsState;
+  blockedContacts?: string[];
 }> {
   const response = await participantRequest();
   return response.json();
@@ -288,6 +289,24 @@ export async function setRegistrations(state: { paused: boolean; message?: strin
     throw new BridgeError(safe && data.message ? data.message : "Could not update registrations.", safe ? 400 : 502);
   }
   return data.registrations;
+}
+
+// Replaces the list of emails / mobile numbers that may not register.
+export async function setBlockedContacts(contacts: string[]): Promise<string[]> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/blocked-contacts`, {
+      method: "PUT", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify({ contacts }), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) throw new BridgeError("Could not update the blocked list.", 502);
+  return data.blockedContacts || [];
 }
 
 // Closes or reopens new accommodation requests on the main site (students who already asked keep their place).
