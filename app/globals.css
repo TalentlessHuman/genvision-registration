@@ -426,3 +426,4 @@ body:has(.page-shell) { background-color: #052b26; min-height: 100vh; }
 .review-box dt{font-size:11px;font-weight:700;color:#7a5a12}
 .review-box dd{margin:2px 0 0;font-size:14px;font-weight:600;color:#1c1608;overflow-wrap:anywhere}
 .page-shell .review-box .secondary-btn{padding:9px 18px;font-size:13px;color:#3d2c00;border-color:#c9a64e;background:transparent}
+.ra-person-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
