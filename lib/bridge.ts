@@ -291,6 +291,27 @@ export async function setRegistrations(state: { paused: boolean; message?: strin
   return data.registrations;
 }
 
+// Corrects a participant's email; the main site sends a new welcome email with a fresh temporary password.
+export async function changeParticipantEmail(id: string, email: string): Promise<{ email: string; emailSent: boolean }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/participants/${encodeURIComponent(id)}/email`, {
+      method: "PATCH", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      body: JSON.stringify({ email }), cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 404, 409].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not change the email.", safe ? response.status : 502);
+  }
+  return data;
+}
+
 // Replaces the list of emails / mobile numbers that may not register.
 export async function setBlockedContacts(contacts: string[]): Promise<string[]> {
   const secret = process.env.REGISTRATION_BRIDGE_SECRET;
