@@ -196,6 +196,30 @@ export default function AdminDashboard() {
     }
   }
 
+  async function changeEmail(person: Participant) {
+    const next = window.prompt(`New email for ${person.fullName} (${person.registrationId || ""}).\nCurrent: ${person.email}\n\nThey will get the welcome email again at the new address with a NEW temporary password (the old password stops working).`, person.email);
+    if (next === null) return;
+    const email = next.trim();
+    if (!email || email.toLowerCase() === String(person.email).toLowerCase()) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/registrations/${person._id}/change-email`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setMessage(result.error || "Could not change the email."); return; }
+      setMessage(result.emailSent
+        ? `${person.fullName}: email changed to ${result.email} and the welcome email (new temporary password) was sent.`
+        : `${person.fullName}: email changed to ${result.email}, but the welcome email could not be sent. Check the email log.`);
+      await load();
+    } catch {
+      setMessage("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveSeats(eventId: string) {
     const raw = (seatDraft[eventId] ?? "").trim();
     const seats = raw === "" ? 0 : Number(raw);
@@ -739,7 +763,7 @@ export default function AdminDashboard() {
                     <thead><tr><th>Name</th><th>Login ID</th><th>College</th><th>Degree</th><th>Phone</th><th>Payment</th><th>ID card</th><th>Room</th><th>Events</th><th>Registered</th></tr></thead>
                     <tbody>{visible.map(p => (
                       <PersonRows key={p._id} p={p} open={open === p._id} onToggle={() => setOpen(open === p._id ? null : p._id)}
-                        events={events} busy={busy} onDelete={() => void remove(p)}
+                        events={events} busy={busy} onDelete={() => void remove(p)} onChangeEmail={() => void changeEmail(p)}
                         confirming={saving === p._id} onConfirmPayment={() => void confirmPayment(p)} payNote={payNotes[p._id]} />
                     ))}</tbody>
                   </table></div>
@@ -1019,8 +1043,8 @@ export default function AdminDashboard() {
   );
 }
 
-function PersonRows({ p, open, onToggle, events, busy, onDelete, confirming, onConfirmPayment, payNote }: {
-  p: Participant; open: boolean; onToggle: () => void; events: Record<string, string>; busy: boolean; onDelete: () => void;
+function PersonRows({ p, open, onToggle, events, busy, onDelete, onChangeEmail, confirming, onConfirmPayment, payNote }: {
+  p: Participant; open: boolean; onToggle: () => void; events: Record<string, string>; busy: boolean; onDelete: () => void; onChangeEmail: () => void;
   confirming: boolean; onConfirmPayment: () => void; payNote?: { text: string; ok: boolean };
 }) {
   const confirmButton = pendingPay(p) && <button type="button" className="ra-confirm-pay" disabled={busy || confirming}
@@ -1063,7 +1087,10 @@ function PersonRows({ p, open, onToggle, events, busy, onDelete, confirming, onC
         }).join(", ") : "None yet"}</dd></div>
       </dl>
       <PersonEmail p={p} />
-      <button type="button" className="admin-danger" disabled={busy} onClick={onDelete}>Delete participant</button>
+      <div className="ra-person-actions">
+        <button type="button" disabled={busy} onClick={onChangeEmail}>Change email and resend login</button>
+        <button type="button" className="admin-danger" disabled={busy} onClick={onDelete}>Delete participant</button>
+      </div>
     </td></tr>}
   </>;
 }
