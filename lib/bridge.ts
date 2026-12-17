@@ -82,7 +82,7 @@ async function participantRequest(path = "", method = "GET") {
 
 export async function getParticipants(): Promise<{
   participants: Participant[]; events: Record<string, string>;
-  eventRules?: Record<string, { min: number; max: number; active?: boolean; seats?: number }>;
+  eventRules?: Record<string, { min: number; max: number; active?: boolean; seats?: number; seatMode?: "students" | "entries" }>;
   accommodationCapacity?: AccommodationCapacity;
   payments?: PaymentsState;
   registrations?: RegistrationsState;
@@ -179,14 +179,14 @@ export async function getEmailLog(days: number, email: string): Promise<{ days: 
 }
 
 // Sets an event's seat limit on the main site (students; 0 = no limit).
-export async function setEventSeats(eventId: string, seats: number): Promise<{ eventId: string; seats: number; taken: number }> {
+export async function setEventSeats(eventId: string, seats: number, seatMode?: "students" | "entries"): Promise<{ eventId: string; seats: number; seatMode?: "students" | "entries"; taken: number }> {
   const secret = process.env.REGISTRATION_BRIDGE_SECRET;
   if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
   let response: Response;
   try {
     response = await fetch(`${MAIN_PORTAL_API}/external/event-seats`, {
       method: "PUT", headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
-      body: JSON.stringify({ eventId, seats }), cache: "no-store", signal: AbortSignal.timeout(75000)
+      body: JSON.stringify({ eventId, seats, ...(seatMode && { seatMode }) }), cache: "no-store", signal: AbortSignal.timeout(75000)
     });
   } catch {
     throw new BridgeError("The participant service is unavailable.", 502);
