@@ -622,6 +622,11 @@ export default function AdminDashboard() {
     return r.min > 1 ? `Teams of ${smallest === r.max ? r.max : `${smallest}–${r.max}`} · solo entries to pair` : `Individual or teams up to ${r.max}`;
   };
 
+  // Welcome emails that failed in the last 14 days (their login details never reached the student).
+  const failedEmails = participants
+    .filter(p => p.emailStatus === "failed" && Date.now() - +new Date(p.createdAt) < 14 * 24 * 60 * 60 * 1000)
+    .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+
   const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["announcements", "Announcements"], ["nearby", "Stay & Food"], ["events", "Events"], ["analytics", "Analytics"]];
 
   return (
@@ -660,6 +665,15 @@ export default function AdminDashboard() {
               </button>
             </div>
           </div>
+
+          {failedEmails.length > 0 && (
+            <div className="ra-mail-alert" role="alert">
+              <strong>Welcome emails are failing</strong>
+              <p>{failedEmails.length} student{failedEmails.length === 1 ? "" : "s"} registered since {day(failedEmails[0].createdAt)} did not get their login details. This usually means the mail service (Brevo) is refusing emails, for example after a change in its security settings. Check the Email log in the Email tab for the error.</p>
+              <p className="ra-mail-alert-list">{failedEmails.slice(0, 10).map(p => `${p.fullName} (${p.registrationId || "no ID"})`).join(", ")}{failedEmails.length > 10 ? ` and ${failedEmails.length - 10} more` : ""}</p>
+              <button type="button" onClick={() => setSection("email")}>Open Email tab</button>
+            </div>
+          )}
 
           <section aria-busy={busy}>
             {section === "overview" && (
