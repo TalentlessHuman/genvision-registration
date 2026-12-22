@@ -459,3 +459,10 @@ body:has(.page-shell) {
 .page-shell .form-section, .page-shell .form-end { border-bottom-color: #0309121a; }
 .page-shell .top-label:hover { color: #5ce1e6; }
 .page-shell .success-icon { background: #5ce1e6; color: #030912; }
+
+/* Warning when welcome emails fail */
+.ra-mail-alert { margin: 0 0 18px; padding: 14px 18px; border-radius: 12px; background: #fdecea; color: #7a1d14; }
+.ra-mail-alert strong { display: block; font-size: 1rem; margin-bottom: 4px; }
+.ra-mail-alert p { margin: 0 0 8px; line-height: 1.5; }
+.ra-mail-alert-list { font-size: .88rem; color: #8f3a30; }
+.ra-mail-alert button { margin-top: 2px; }
