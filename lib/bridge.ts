@@ -61,6 +61,7 @@ export type Participant = {
   gender?: string; college: string; degree?: string; branch?: string;
   teamName?: string; teamNameKey?: string; participationType: string; createdAt: string; events: string[];
   registrationId?: string; paymentStatus?: string;
+  emailStatus?: string;
   accommodation?: Accommodation;
   collegeId?: { type: string } | null;
   payment?: PaymentInfo;
