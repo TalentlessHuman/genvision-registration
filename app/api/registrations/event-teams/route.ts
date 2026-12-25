@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdmin } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { BridgeError, eventTeamRequest } from "@/lib/bridge";
 
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const eventId = typeof body?.eventId === "string" ? body.eventId.trim() : "";
   if (!eventId || eventId.length > 200) return NextResponse.json({ error: "Choose an event." }, { status: 400 });
+  if (!can(admin, "event", eventId)) return NextResponse.json({ error: "Your account does not have access to this event." }, { status: 403 });
   try {
     if (body.action === "add") {
       const teamName = typeof body.teamName === "string" ? body.teamName.trim().slice(0, 100) : "";
