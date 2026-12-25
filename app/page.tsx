@@ -1,9 +1,25 @@
 "use client";
+import { useState } from "react";
 import RegistrationForm from "@/components/RegistrationForm";
 import { MAIN_SITE, PUBLIC_SITE } from "@/lib/site";
 
 export default function Home() {
+  // "Participant dashboard": the lab wall, an ID card drops in on its lanyard and is scanned, then the portal opens
+  const [leaving,setLeaving]=useState(false);
+  const toDashboard=(e:React.MouseEvent<HTMLAnchorElement>)=>{
+    if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    e.preventDefault(); const href=e.currentTarget.href; setLeaving(true); setTimeout(()=>window.location.assign(href),2200);
+  };
   return <main className="page-shell reg-paper">
+    {leaving && <div className="reg-leave" aria-hidden="true">
+      <div className="reg-id"><div className="swing"><i className="strap"/><i className="clip"/>
+        <div className="face"><div className="band"><b>Genvision 2027</b><span>Delegate</span></div>
+          <div className="photo"><svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M10 60c2-14 11-21 22-21s20 7 22 21z"/></svg></div>
+          <strong>Participant</strong><small>Login ID</small><code>GV27 · ****</code>
+          <div className="row"><i className="chip"/><i className="bar"/></div><div className="foot">9–10 January 2027 · IIT Bombay</div></div></div>
+        <i className="frame"/><i className="beam"/></div>
+      <p className="reg-id-status"><i/><span className="scan">Scanning your ID…</span><span className="ok">Access granted</span></p>
+    </div>}
     <header className="topbar">
       <div className="brand">
         <a className="logo-secret-trigger" href={PUBLIC_SITE} aria-label="Genvision 2027 home">
@@ -11,7 +27,7 @@ export default function Home() {
         </a>
         <span>Genvision 2027</span>
       </div>
-      <a className="top-label" href={`${MAIN_SITE}/participant`}>Participant dashboard</a>
+      <a className="top-label" href={`${MAIN_SITE}/participant`} onClick={toDashboard}>Participant dashboard</a>
     </header>
     <section className="hero">
       <h1>Register for Genvision 2027</h1>
