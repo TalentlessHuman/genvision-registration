@@ -66,6 +66,7 @@ export type Participant = {
   collegeId?: { type: string } | null;
   payment?: PaymentInfo;
   eventTeams?: { eventId: string; teamName: string; teamKey?: string; teamSize?: number; role?: string; status?: string }[];
+  eventAnswers?: { eventId: string; answers: { question: string; answer: string }[]; submittedAt?: string }[];
 };
 
 async function participantRequest(path = "", method = "GET") {
