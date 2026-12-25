@@ -681,3 +681,6 @@ body:has(.reg-paper) {
 .reg-id-status .scan { animation: reg-status-out .01s linear 1.58s forwards; }
 .reg-id-status .ok { position: absolute; margin-left: 22px; color: #7cf2a8; opacity: 0; animation: reg-frame-on .01s linear 1.58s forwards; }
 @media (max-width: 560px) { .reg-id { width: 190px; height: 296px; } }
+/* signed-in account in the admin header, and the role note in the Users form */
+.ra-whoami { padding: 6px 10px; border-radius: 3px; background: rgba(92, 225, 230, .12); box-shadow: 0 0 0 1px rgba(92, 225, 230, .35) inset; font: 600 12px/1.2 'Poppins', sans-serif; }
+.ra-role-help { align-self: end; margin: 0 0 10px; }
