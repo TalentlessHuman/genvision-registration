@@ -620,3 +620,15 @@ body:has(.reg-paper) {
   .reg-paper .rubber-stamp { right: 16px; top: 22px; }
   .reg-paper .clipboard > .form-section { padding: 26px 16px; }
 }
+
+/* Registered: the form is stamped, the clipboard jolts, the sheet is pulled up out of the clip, and the payment slip slides in */
+.reg-paper .rubber-stamp.slam { top: 120px; right: 56px; z-index: 4; animation: reg-stamp-slam .32s cubic-bezier(.3,0,.4,1.4) both; }
+@keyframes reg-stamp-slam { 0% { opacity: 0; transform: scale(2.8) rotate(-2deg); } 70% { opacity: 1; transform: scale(.94) rotate(-11deg); } 100% { opacity: 1; transform: scale(1) rotate(-11deg); } }
+.reg-paper .clipboard:has(.is-stamped) { animation: reg-board-thud .24s ease .24s; }
+@keyframes reg-board-thud { 35% { transform: translateY(4px) scale(.997); } 70% { transform: translateY(-1px); } }
+.page-shell.reg-paper .registration-form.is-stamped { animation: reg-sheet-out .62s cubic-bezier(.55,0,.75,.35) .82s forwards; pointer-events: none; }
+@keyframes reg-sheet-out { 0% { transform: none; } 18% { transform: translateY(14px) rotate(.4deg); } 100% { transform: translateY(-115vh) rotate(-5deg); opacity: .9; } }
+.page-shell.reg-paper .pay-panel { animation: reg-slip-in .7s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes reg-slip-in { from { transform: translateY(70vh) rotate(2deg); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .page-shell.reg-paper .pay-panel, .reg-paper .clipboard:has(.is-stamped) { animation: none; } }
+@media (max-width: 700px) { .reg-paper .rubber-stamp.slam { top: 150px; right: 20px; } }
