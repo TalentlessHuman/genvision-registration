@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, uploadEmailAttachment } from "@/lib/bridge";
 
 export const runtime = "nodejs";
@@ -9,8 +9,8 @@ const ALLOWED = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
 // Uploads a file (PDF or image, up to 10 MB) to attach to an admin email as a download link.
 export async function POST(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("participants");
+  if (denied) return denied;
   let file: FormDataEntryValue | null;
   try { file = (await req.formData()).get("file"); } catch { return NextResponse.json({ error: "Invalid upload" }, { status: 400 }); }
   if (!(file instanceof File) || !file.size) return NextResponse.json({ error: "Choose a file to attach." }, { status: 400 });
