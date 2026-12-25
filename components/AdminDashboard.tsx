@@ -32,6 +32,7 @@ const day = (value: string) => new Date(value).toLocaleDateString("en-IN", { day
 const clock = (value: string) => new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 // Accepted event team of a participant (join requests stay "pending" until the team creator accepts).
 const teamFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status !== "pending");
+const answersFor = (p: Participant, eventId: string) => p.eventAnswers?.find(a => a.eventId === eventId);
 const requestFor = (p: Participant, eventId: string) => p.eventTeams?.find(t => t.eventId === eventId && t.status === "pending");
 
 function Bars({ title, rows, empty = "No registrations yet." }: { title: string; rows: { name: string; value: number }[]; empty?: string }) {
@@ -603,10 +604,17 @@ export default function AdminDashboard() {
 
   const exportEvent = (id: string) => {
     const { teams, solo } = eventSummary(id);
-    const line = (p: Participant, team: string) => ({
-      Team: team, Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile,
-      College: p.college, Degree: p.degree || "", Payment: paymentLabel(p)
-    });
+    // Sign-up answers (e.g. poster title, abstract) become extra columns, one per question.
+    const questions = Array.from(new Set(participants.flatMap(p => answersFor(p, id)?.answers.map(a => a.question) || [])));
+    const line = (p: Participant, team: string) => {
+      const given = answersFor(p, id);
+      return {
+        Team: team, Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile,
+        College: p.college, Degree: p.degree || "", Payment: paymentLabel(p),
+        ...Object.fromEntries(questions.map(q => [q, given?.answers.find(a => a.question === q)?.answer || ""])),
+        ...(questions.length && { Submitted: given?.submittedAt ? `${day(given.submittedAt)}, ${clock(given.submittedAt)}` : "" })
+      };
+    };
     const minSize = rules[id]?.min || 1;
     const rows = [
       ...teams.flatMap(t => t.members.map(p => line(p, t.name))),
@@ -1003,6 +1011,23 @@ export default function AdminDashboard() {
                         <span className="ra-muted">{seats ? `${used} of ${seats} ${unit} taken${seatMode === "entries" ? ` (${s.teams.length} teams + ${s.solo.length} solo)` : ""}${used >= seats ? (seatMode === "entries" ? " · new teams and solo entries closed; members can still join existing teams" : " · registration closed for new students") : ""}` : "No limit. Leave empty or 0 for unlimited."}</span>
                       </form>
                       {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
+                      {(() => {
+                        const subs = s.registered.map(p => ({ p, a: answersFor(p, id) })).filter(x => x.a?.answers?.length);
+                        if (!subs.length) return null;
+                        return (
+                          <div className="ra-subs">
+                            <h4>Submissions <span className="ra-muted">({subs.length})</span></h4>
+                            {subs.map(({ p, a }) => (
+                              <details key={p._id} className="ra-sub">
+                                <summary><strong>{p.fullName}</strong><span className="ra-muted">{p.registrationId || ""} · {p.college}</span>
+                                  <span className="ra-sub-first">{a!.answers[0]?.answer}</span></summary>
+                                <dl>{a!.answers.map((x, i) => <div key={i}><dt>{x.question}</dt><dd>{x.answer || "—"}</dd></div>)}</dl>
+                                {a!.submittedAt && <p className="ra-muted">Submitted {day(a!.submittedAt)}, {clock(a!.submittedAt)}</p>}
+                              </details>
+                            ))}
+                          </div>
+                        );
+                      })()}
                       {canTeam && s.solo.length > 0 && <div className="ra-team-maker">
                         <p className="ra-muted">Make a team: tick solo entrants below, type a new team name (or an existing team's name to add them to it), then save. Teams here can have up to {rules[id]?.max} members{pairing ? `; the event asks for at least ${rules[id]?.min}` : ""}.</p>
                         <div className="ra-filters">
