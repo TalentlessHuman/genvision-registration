@@ -15,6 +15,8 @@ export default function RegistrationForm() {
   const [reviewing,setReviewing]=useState(false);
   const [message,setMessage]=useState("");
   const [account,setAccount]=useState<Account|null>(null);
+  // Registered: the form is stamped and pulled off the clipboard, then the payment slip slides in
+  const [stamped,setStamped]=useState(false);
   // Admins can pause new registrations; the form is replaced by their note while paused.
   const [closedNote,setClosedNote]=useState<string|null>(null);
   useEffect(()=>{fetch(`${MAIN_PORTAL_API}/config`).then(r=>r.json()).then(c=>setClosedNote(c?.registrationsPaused ? (c.registrationsPausedMessage||"Registrations are closed right now. Please check back later.") : null)).catch(()=>{});},[]);
@@ -27,7 +29,11 @@ export default function RegistrationForm() {
       const res=await fetch("/api/registrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({participationType:"individual",teamName:"",...person,consent})});
       const data=await res.json();
       if(!res.ok) throw new Error(data.diagnostic ? `${data.error} (${data.diagnostic})` : (data.error||"That didn't go through. Please try again."));
-      setAccount({loginId:data.loginId,temporaryPassword:data.temporaryPassword,fee:data.fee,paymentToken:data.paymentToken});
+      const acc={loginId:data.loginId,temporaryPassword:data.temporaryPassword,fee:data.fee,paymentToken:data.paymentToken};
+      const showSlip=()=>{setAccount(acc);setTimeout(()=>document.querySelector(".clipboard")?.scrollIntoView({behavior:"smooth",block:"start"}),60);};
+      if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){showSlip();return;}
+      document.querySelector(".registration-form .form-letterhead")?.scrollIntoView({behavior:"smooth",block:"start"});
+      setStamped(true);setTimeout(showSlip,1500);
     } catch(err:any){setMessage(err instanceof TypeError ? "We couldn't reach the server. Please check your internet connection and try again." : (err.message||"Something went wrong on our end. Please try again in a moment."));} finally{setBusy(false);}
   };
   if(account) return <PaymentStep account={account} name={person.fullName} email={person.email} mobile={person.mobile} gender={person.gender} degree={person.degree==="Other" ? person.otherDegree : person.degree}/>;
@@ -35,7 +41,8 @@ export default function RegistrationForm() {
     <div className="paused-note" role="status"><strong>Registrations are paused.</strong> {closedNote}</div>
     <p>Already registered? <a href={`${MAIN_SITE}/participant`}>Open your participant dashboard</a> to log in, pay and sign up for events.</p>
   </section>;
-  return <form className="registration-form" onSubmit={submit} autoComplete="on">
+  return <form className={`registration-form${stamped?" is-stamped":""}`} onSubmit={submit} autoComplete="on">
+    {stamped && <div className="rubber-stamp slam" aria-hidden="true">Registered<small>Genvision 2027</small></div>}
     <header className="form-letterhead">
       <img src="https://res.cloudinary.com/nlzahcrj/image/upload/w_160/v1796513057/genvision2027/hpmilqzmw0ipouybpvds.png" alt="" />
       <div className="lh-text"><small>Indian Institute of Technology Bombay · Department of Biosciences and Bioengineering</small><strong>Genvision 2027 · Participant admission form</strong><span>9–10 January 2027 · IIT Bombay, Powai</span></div>
