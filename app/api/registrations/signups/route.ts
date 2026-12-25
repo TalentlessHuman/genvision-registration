@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, setRegistrations } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 
 export async function PUT(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("controls");
+  if (denied) return denied;
   let body: { paused?: unknown; message?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   if (typeof body?.paused !== "boolean") return NextResponse.json({ error: "Choose whether registrations are paused." }, { status: 400 });
