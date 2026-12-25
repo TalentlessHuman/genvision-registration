@@ -684,3 +684,4 @@ body:has(.reg-paper) {
 /* signed-in account in the admin header, and the role note in the Users form */
 .ra-whoami { padding: 6px 10px; border-radius: 3px; background: rgba(92, 225, 230, .12); box-shadow: 0 0 0 1px rgba(92, 225, 230, .35) inset; font: 600 12px/1.2 'Poppins', sans-serif; }
 .ra-role-help { align-self: end; margin: 0 0 10px; }
+.ra-bulk-log { margin: 8px 0 0; padding-left: 18px; font: 500 13px/1.6 "Poppins", sans-serif; }
