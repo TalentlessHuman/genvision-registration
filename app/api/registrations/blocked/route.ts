@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, setBlockedContacts } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 
 export async function PUT(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("controls");
+  if (denied) return denied;
   let body: { contacts?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const contacts = Array.isArray(body?.contacts) ? body.contacts.filter((x): x is string => typeof x === "string").map(x => x.trim()).filter(Boolean).slice(0, 500) : null;
