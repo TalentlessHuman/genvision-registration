@@ -1,15 +1,37 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import RegistrationForm from "@/components/RegistrationForm";
 import { MAIN_SITE, PUBLIC_SITE } from "@/lib/site";
 
 export default function Home() {
   // "Participant dashboard": the lab wall, an ID card drops in on its lanyard and is scanned, then the portal opens
-  const [leaving,setLeaving]=useState(false);
+  const [leaving,setLeaving]=useState<boolean|"back">(false);
   const toDashboard=(e:React.MouseEvent<HTMLAnchorElement>)=>{
     if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    e.preventDefault(); const href=e.currentTarget.href; setLeaving(true); setTimeout(()=>window.location.assign(href),2200);
+    e.preventDefault(); const href=e.currentTarget.href; setLeaving(true);
+    try{sessionStorage.setItem("gvRegLeave",String(Date.now()));}catch{/* storage blocked */}
+    setTimeout(()=>window.location.assign(href),2200);
   };
+  // Back button from the portal: the ID card plays its exit backwards and goes off the wall
+  useEffect(()=>{
+    const take=()=>{try{const t=Number(sessionStorage.getItem("gvRegLeave"));sessionStorage.removeItem("gvRegLeave");return !!t&&Date.now()-t<6*3600e3;}catch{return false;}};
+    const nav=performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming|undefined;
+    if(nav?.type==="back_forward"&&take()) setLeaving("back");
+    const onShow=(ev:PageTransitionEvent)=>{if(ev.persisted&&take()){setLeaving(false);requestAnimationFrame(()=>setLeaving("back"));}};
+    window.addEventListener("pageshow",onShow);
+    return ()=>window.removeEventListener("pageshow",onShow);
+  },[]);
+  useEffect(()=>{
+    if(leaving!=="back") return;
+    const el=document.querySelector<HTMLElement>(".reg-leave");
+    if(!el?.getAnimations){setLeaving(false);return;}
+    const anims=el.getAnimations({subtree:true});
+    const endOf=(a:Animation)=>{const t=Number(a.effect?.getComputedTiming().endTime);return Number.isFinite(t)?t:0;};
+    const total=Math.max(0,...anims.map(endOf));
+    anims.forEach(a=>{try{{const f=a.effect?.getTiming().fill;a.effect?.updateTiming({fill:f==="both"||f==="backwards"?"both":"forwards"});}a.pause();a.playbackRate=-1.35;a.play();a.currentTime=total;}catch{/* skip */}});
+    const t=setTimeout(()=>setLeaving(false),total/1.35+60);
+    return ()=>clearTimeout(t);
+  },[leaving]);
   return <main className="page-shell reg-paper">
     {leaving && <div className="reg-leave" aria-hidden="true">
       <div className="reg-id"><div className="swing"><i className="strap"/><i className="clip"/>
