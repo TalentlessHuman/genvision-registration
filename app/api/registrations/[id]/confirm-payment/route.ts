@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, confirmRazorpayPayment } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 
 // Checks Razorpay for a pending payment and marks it paid only if Razorpay shows it was captured in full.
 export async function POST(_req: Request, { params }: { params: { id: string } }) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("participants");
+  if (denied) return denied;
   if (!/^[a-f\d]{24}$/i.test(params.id)) return NextResponse.json({ error: "Invalid participant ID" }, { status: 400 });
   try {
     const payment = await confirmRazorpayPayment(params.id);
