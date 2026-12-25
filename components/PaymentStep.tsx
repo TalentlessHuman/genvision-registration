@@ -111,9 +111,10 @@ export default function PaymentStep({ account, name, email, mobile, degree, gend
     }
   };
 
-  if (paid) return <section className="success-panel"><div className="success-icon">✓</div><div className="eyebrow">Payment received</div><h2>Thank <em>you!</em></h2><p>Your payment is confirmed. Taking you to your dashboard to register for events. You can log in any time with your login ID to see your receipt.</p><button className="primary-btn" onClick={() => goHome(account.paymentToken, true)}>Go to my dashboard <span>↗</span></button></section>;
+  if (paid) return <section className="success-panel"><div className="rubber-stamp is-paid" aria-hidden="true">Paid<small>Genvision 2027</small></div><div className="success-icon">✓</div><div className="eyebrow">Payment received</div><h2>Thank <em>you!</em></h2><p>Your payment is confirmed. Taking you to your dashboard to register for events. You can log in any time with your login ID to see your receipt.</p><button className="primary-btn" onClick={() => goHome(account.paymentToken, true)}>Go to my dashboard <span>↗</span></button></section>;
 
   return <section className="pay-panel">
+    <div className="rubber-stamp" aria-hidden="true">Registered<small>Genvision 2027</small></div>
     <div className="success-icon">✓</div>
     <div className="eyebrow">You're registered</div>
     <h2>One last step, <em>{name.trim().split(" ")[0]}</em></h2>

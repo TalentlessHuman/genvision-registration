@@ -36,6 +36,11 @@ export default function RegistrationForm() {
     <p>Already registered? <a href={`${MAIN_SITE}/participant`}>Open your participant dashboard</a> to log in, pay and sign up for events.</p>
   </section>;
   return <form className="registration-form" onSubmit={submit} autoComplete="on">
+    <header className="form-letterhead">
+      <img src="https://res.cloudinary.com/nlzahcrj/image/upload/w_160/v1796513057/genvision2027/hpmilqzmw0ipouybpvds.png" alt="" />
+      <div className="lh-text"><small>Indian Institute of Technology Bombay · Department of Biosciences and Bioengineering</small><strong>Genvision 2027 · Participant admission form</strong><span>9–10 January 2027 · IIT Bombay, Powai</span></div>
+      <dl className="office-box" aria-hidden="true"><dt>Form no.</dt><dd>GV27 / REG</dd><dt>For office use</dt><dd className="blank"> </dd></dl>
+    </header>
     <section className="form-section">
       <div className="section-head"><div><h2>Tell us a bit about you</h2><p>We'll use these details to get in touch about the event. Everyone signs up individually; you can join events as a team later from your dashboard.</p></div><span className="required-note">All fields shown are required</span></div>
       <div className="form-grid">
