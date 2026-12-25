@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registrationSchema } from "@/lib/validation";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { createParticipantAccount, BridgeError, getParticipants, deleteParticipant, Participant } from "@/lib/bridge";
 
 export const runtime = "nodejs";
@@ -38,13 +38,23 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("read");
+  if (denied) return denied;
   try {
     const { participants, events, eventRules, accommodationCapacity, payments, registrations, accommodationRequests, blockedContacts } = await getParticipants();
     const q = req.nextUrl.searchParams.get("q")?.trim().toLowerCase();
-    const people = q ? participants.filter(p => [p.fullName, p.email, p.college, p.degree, p.branch, p.registrationId]
+    let people = q ? participants.filter(p => [p.fullName, p.email, p.college, p.degree, p.branch, p.registrationId]
       .some(value => value?.toLowerCase().includes(q))) : participants;
+    // each role gets only what its tabs show
+    if (admin.role === "event") {
+      const id = admin.eventId;
+      people = people.filter(p => p.events?.includes(id));
+      return NextResponse.json({ participants: people, events: id in events ? { [id]: events[id] } : {}, eventRules: eventRules?.[id] ? { [id]: eventRules[id] } : {}, accommodationCapacity: null, payments: null, registrations: null, accommodationRequests: null, blockedContacts: [] });
+    }
+    if (admin.role === "hospitality") {
+      people = people.filter(p => !!p.accommodation?.requested || (p.accommodation?.status && p.accommodation.status !== "not_requested"));
+      return NextResponse.json({ participants: people, events, eventRules: {}, accommodationCapacity: accommodationCapacity || null, payments: null, registrations: null, accommodationRequests: accommodationRequests || null, blockedContacts: [] });
+    }
     return NextResponse.json({ participants: people, events, eventRules: eventRules || {}, accommodationCapacity: accommodationCapacity || null, payments: payments || null, registrations: registrations || null, accommodationRequests: accommodationRequests || null, blockedContacts: blockedContacts || [] });
   } catch (error) {
     console.error("Registration fetch failed", error);
@@ -53,8 +63,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("participants");
+  if (denied) return denied;
 
   let body: { participantId?: unknown; teamNameKey?: unknown };
   try {
