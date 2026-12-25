@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, setAccommodationCapacity } from "@/lib/bridge";
 
 export const runtime = "nodejs";
@@ -7,8 +7,8 @@ export const runtime = "nodejs";
 const parse = (value: unknown) => value === undefined ? undefined : Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 100000 ? value as number : null;
 
 export async function PUT(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("accommodation");
+  if (denied) return denied;
   let body: { male?: unknown; female?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const male = parse(body?.male), female = parse(body?.female);
