@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { announcementRequest } from "@/lib/bridge";
 import { cleanAnnouncement, failure } from "./shared";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("announcements");
+  if (denied) return denied;
   try {
     const data = await announcementRequest("GET");
     return NextResponse.json({ announcements: data.announcements || [] });
@@ -17,8 +17,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("announcements");
+  if (denied) return denied;
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const { data, error } = cleanAnnouncement(body);
