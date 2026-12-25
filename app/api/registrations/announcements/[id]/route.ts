@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { announcementRequest } from "@/lib/bridge";
 import { cleanAnnouncement, failure } from "../shared";
 
 export const runtime = "nodejs";
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("announcements");
+  if (denied) return denied;
   if (!/^[a-f\d]{24}$/i.test(params.id)) return NextResponse.json({ error: "Invalid announcement" }, { status: 400 });
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
@@ -23,8 +23,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("announcements");
+  if (denied) return denied;
   if (!/^[a-f\d]{24}$/i.test(params.id)) return NextResponse.json({ error: "Invalid announcement" }, { status: 400 });
   try {
     await announcementRequest("DELETE", params.id);
