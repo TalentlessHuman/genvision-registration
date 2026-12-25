@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, setEventSeats } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 
 // Sets an event's seat limit: { eventId, seats } (students; 0 = no limit).
 export async function PUT(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("seats");
+  if (denied) return denied;
   let body: { eventId?: unknown; seats?: unknown; seatMode?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const eventId = typeof body?.eventId === "string" ? body.eventId.trim() : "";
