@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, nearbyRequest } from "@/lib/bridge";
 
 export const runtime = "nodejs";
@@ -11,8 +11,8 @@ function failure(error: unknown) {
 }
 
 export async function GET() {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("nearby");
+  if (denied) return denied;
   try {
     return NextResponse.json(await nearbyRequest("GET"));
   } catch (error) {
@@ -22,8 +22,8 @@ export async function GET() {
 
 // Saves the whole list. The main site checks and trims every field.
 export async function PUT(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("nearby");
+  if (denied) return denied;
   let body: any;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   if (!Array.isArray(body?.items)) return NextResponse.json({ error: "Send the list of places." }, { status: 400 });
