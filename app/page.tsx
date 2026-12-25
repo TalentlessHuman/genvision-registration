@@ -16,7 +16,7 @@ export default function Home() {
         <div className="face"><div className="band"><b>Genvision 2027</b><span>Delegate</span></div>
           <div className="photo"><svg viewBox="0 0 64 64"><circle cx="32" cy="24" r="12"/><path d="M10 60c2-14 11-21 22-21s20 7 22 21z"/></svg></div>
           <strong>Participant</strong><small>Login ID</small><code>GV27 · ****</code>
-          <div className="row"><i className="chip"/><i className="bar"/></div><div className="foot">9–10 January 2027 · IIT Bombay</div></div></div>
+          <div className="row"><i className="chip"/></div><div className="foot">9–10 January 2027 · IIT Bombay</div></div></div>
         <i className="frame"/><i className="beam"/></div>
       <p className="reg-id-status"><i/><span className="scan">Scanning your ID…</span><span className="ok">Access granted</span></p>
     </div>}
