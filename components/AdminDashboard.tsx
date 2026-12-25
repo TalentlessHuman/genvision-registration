@@ -12,7 +12,10 @@ type Analytics = {
   branches: { name: string; value: number }[];
   registrationsByDay: { date: string; value: number }[];
 };
-type Section = "overview" | "participants" | "accommodation" | "email" | "announcements" | "nearby" | "events" | "analytics";
+type Section = "overview" | "participants" | "accommodation" | "email" | "announcements" | "nearby" | "events" | "analytics" | "users";
+type Role = "oc" | "hospitality" | "event" | "tech";
+type Me = { email: string; name?: string; role: Role; eventId?: string; sections: Section[] };
+const ROLE_NAME: Record<Role, string> = { oc: "OC", hospitality: "Hospitality", event: "Event", tech: "Tech" };
 type Capacity = AccommodationCapacity | null;
 
 const paid = (p: Participant) => p.paymentStatus === "paid";
@@ -49,6 +52,7 @@ function Bars({ title, rows, empty = "No registrations yet." }: { title: string;
 
 export default function AdminDashboard() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [events, setEvents] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Record<string, EventRule>>({});
@@ -118,6 +122,11 @@ export default function AdminDashboard() {
         return;
       }
       setSignedIn(true);
+      const who = await fetch("/api/auth/me").then(r => r.ok ? r.json() : null).catch(() => null);
+      if (who?.role) {
+        setMe(who);
+        setSection(current => who.sections.includes(current) ? current : who.sections[0]);
+      }
       if (!response.ok) throw new Error("Could not load registrations.");
       const result = await response.json();
       setParticipants(result.participants || []);
@@ -164,6 +173,7 @@ export default function AdminDashboard() {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) throw new Error();
       setSignedIn(false);
+      setMe(null);
       setParticipants([]);
       setEvents({});
       setAnalytics(null);
@@ -635,7 +645,10 @@ export default function AdminDashboard() {
     .filter(p => p.emailStatus === "failed" && Date.now() - +new Date(p.createdAt) < 14 * 24 * 60 * 60 * 1000)
     .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
 
-  const tabs: [Section, string][] = [["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["announcements", "Announcements"], ["nearby", "Stay & Food"], ["events", "Events"], ["analytics", "Analytics"]];
+  const allowed = (key: Section) => !me || me.sections.includes(key);
+  const isTech = me?.role === "tech";
+  const tabs = ([["overview", "Overview"], ["participants", `Participants (${participants.length})`], ["accommodation", `Accommodation (${roomSeekers.length})`], ["email", "Email"], ["announcements", "Announcements"], ["nearby", "Stay & Food"], ["events", me?.role === "event" ? (events[me.eventId || ""] || "Your event") : "Events"], ["analytics", "Analytics"], ["users", "Users"]] as [Section, string][])
+    .filter(([key]) => (me ? me.sections.includes(key) : key !== "users"));
 
   return (
     <main className="registration-admin">
@@ -643,7 +656,8 @@ export default function AdminDashboard() {
         <h1>Registration admin</h1>
         <div>
           <a href="/">Registration form</a>
-          <a href={`${MAIN_SITE}/admin`}>Main site admin</a>
+          {(!me || isTech) && <a href={`${MAIN_SITE}/admin`}>Main site admin</a>}
+          {signedIn && me && <span className="ra-whoami">{me.name || me.email} · {ROLE_NAME[me.role]}{me.role === "event" && me.eventId ? ` · ${events[me.eventId] || me.eventId}` : ""}</span>}
           {signedIn && <button type="button" onClick={logout} disabled={busy}>Sign out</button>}
         </div>
       </header>
@@ -674,7 +688,7 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {failedEmails.length > 0 && (
+          {failedEmails.length > 0 && allowed("email") && (
             <div className="ra-mail-alert" role="alert">
               <strong>Welcome emails are failing</strong>
               <p>{failedEmails.length} student{failedEmails.length === 1 ? "" : "s"} registered since {day(failedEmails[0].createdAt)} did not get their login details. This usually means the mail service (Brevo) is refusing emails, for example after a change in its security settings. Check the Email log in the Email tab for the error.</p>
@@ -684,7 +698,7 @@ export default function AdminDashboard() {
           )}
 
           <section aria-busy={busy}>
-            {section === "overview" && (
+            {section === "overview" && allowed("overview") && (
               <>
                 <dl className="registration-admin-stats">
                   <div><dt>Participants</dt><dd>{participants.length}</dd></div>
@@ -743,7 +757,7 @@ export default function AdminDashboard() {
                 </section>}
 
                 <section className="registration-admin-entry">
-                  <div className="ra-head"><h3>Events at a glance</h3><button type="button" onClick={() => setSection("events")}>Open events</button></div>
+                  <div className="ra-head"><h3>Events at a glance</h3>{allowed("events") && <button type="button" onClick={() => setSection("events")}>Open events</button>}</div>
                   {!eventIds.length ? <p className="ra-muted">No events published yet.</p> : (
                     <div className="ra-table-wrap"><table className="ra-table">
                       <thead><tr><th>Event</th><th>Format</th><th>Registered</th><th>Teams</th><th>Solo / to pair</th></tr></thead>
@@ -758,7 +772,7 @@ export default function AdminDashboard() {
                 <div className="registration-admin-overview">
                   <Bars title="Top colleges" rows={colleges.slice(0, 8)} empty="No college registrations yet." />
                   <section className="registration-admin-entry">
-                    <div className="ra-head"><h3>Latest sign-ups</h3><button type="button" onClick={() => setSection("participants")}>All participants</button></div>
+                    <div className="ra-head"><h3>Latest sign-ups</h3>{allowed("participants") && <button type="button" onClick={() => setSection("participants")}>All participants</button>}</div>
                     {!participants.length && <p className="ra-muted">No registrations yet.</p>}
                     <ul className="ra-latest">
                       {[...participants].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 6).map(p => (
@@ -771,7 +785,7 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {section === "participants" && (
+            {section === "participants" && allowed("participants") && (
               <>
                 <div className="ra-filters">
                   <label className="ra-grow">Search<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, login ID, email, phone, college or transaction ID" /></label>
@@ -802,7 +816,7 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {section === "accommodation" && (
+            {section === "accommodation" && allowed("accommodation") && (
               <>
                 <dl className="registration-admin-stats">
                   <div><dt>Requested</dt><dd>{roomSeekers.length}</dd></div>
@@ -902,7 +916,7 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {section === "email" && (
+            {section === "email" && allowed("email") && (
               <>
                 <section className="registration-admin-entry">
                   <h3>1. Choose recipients</h3>
@@ -963,13 +977,15 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {section === "announcements" && <AnnouncementsAdmin />}
+            {section === "announcements" && allowed("announcements") && <AnnouncementsAdmin />}
 
-            {section === "nearby" && <NearbyAdmin />}
+            {section === "nearby" && allowed("nearby") && <NearbyAdmin />}
 
-            {section === "events" && (
+            {section === "users" && allowed("users") && <UsersAdmin events={events} selfEmail={me?.email || ""} />}
+
+            {section === "events" && allowed("events") && (
               <>
-                <p className="ra-muted">Event details and team sizes are edited in the <a href={`${MAIN_SITE}/admin`}>main site admin</a>.</p>
+                {isTech && <p className="ra-muted">Event details and team sizes are edited in the <a href={`${MAIN_SITE}/admin`}>main site admin</a>.</p>}
                 {!eventIds.length && !busy && <p className="ra-muted">No events found.</p>}
                 {eventIds.map(id => {
                   const s = eventSummary(id);
@@ -987,7 +1003,7 @@ export default function AdminDashboard() {
                   const unit = seatMode === "entries" ? "places" : "seats";
                   const togglePick = (pid: string) => setTeamPick(t => ({ ...t, [id]: picked.includes(pid) ? picked.filter(x => x !== pid) : [...picked, pid] }));
                   return (
-                    <details className="registration-admin-entry ra-event" key={id}>
+                    <details className="registration-admin-entry ra-event" key={id} open={me?.role === "event" || undefined}>
                       <summary>
                         <span>{events[id]}</span>
                         <span className="ra-chips">
@@ -1000,6 +1016,7 @@ export default function AdminDashboard() {
                       </summary>
                       <div className="ra-head"><span /><button type="button" disabled={!s.registered.length}
                         onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button></div>
+{isTech ? (
                       <form className="ra-filters ra-seats" onSubmit={e => { e.preventDefault(); void saveSeats(id); }}>
                         <label>Seat limit<input type="number" min={0} step={1} value={seatValue} placeholder="No limit"
                           onChange={e => setSeatDraft(d => ({ ...d, [id]: e.target.value }))} /></label>
@@ -1010,6 +1027,7 @@ export default function AdminDashboard() {
                         <button type="submit" disabled={saving === `seats-${id}` || (seatValue === String(seats || "") && modeValue === seatMode)}>{saving === `seats-${id}` ? "Saving…" : "Save seats"}</button>
                         <span className="ra-muted">{seats ? `${used} of ${seats} ${unit} taken${seatMode === "entries" ? ` (${s.teams.length} teams + ${s.solo.length} solo)` : ""}${used >= seats ? (seatMode === "entries" ? " · new teams and solo entries closed; members can still join existing teams" : " · registration closed for new students") : ""}` : "No limit. Leave empty or 0 for unlimited."}</span>
                       </form>
+                      ) : (seats > 0 && <p className="ra-muted">Seat limit: {seats} {unit} · {used} taken. Ask Tech to change it.</p>)}
                       {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
                       {(() => {
                         const subs = s.registered.map(p => ({ p, a: answersFor(p, id) })).filter(x => x.a?.answers?.length);
@@ -1080,7 +1098,7 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {section === "analytics" && (
+            {section === "analytics" && allowed("analytics") && (
               <>
                 {analyticsMessage && <p role="alert">{analyticsMessage}</p>}
                 {!analytics && !analyticsMessage && <p>Loading analytics…</p>}
@@ -1638,5 +1656,141 @@ function NearbyAdmin() {
       {note && <span role="status" className={note.ok ? "ra-ok" : "ra-error"}>{note.text}</span>}
       {dirty && <button type="button" onClick={() => { if (window.confirm("Discard your unsaved changes?")) void load(); }}>Discard</button>}
     </div>
+  </>;
+}
+
+// ---------- Users: registration admin accounts and what each can open (Tech only) ----------
+type AdminAccount = { id: string; email: string; name: string; role: Role; eventId: string; active: boolean; lastLoginAt: string | null };
+const ROLE_HELP: Record<Role, string> = {
+  oc: "Overview, Analytics, Participants, Announcements",
+  hospitality: "Accommodation",
+  event: "One event: its registrations and teams",
+  tech: "Everything, including Email, Stay & Food and Users"
+};
+const blankAccount = { email: "", name: "", role: "oc" as Role, eventId: "", password: "" };
+
+function UsersAdmin({ events, selfEmail }: { events: Record<string, string>; selfEmail: string }) {
+  const [users, setUsers] = useState<AdminAccount[] | null>(null);
+  const [draft, setDraft] = useState(blankAccount);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+  const eventIds = Object.keys(events);
+
+  async function load() {
+    setWorking("load");
+    try {
+      const response = await fetch("/api/admin-users");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not load accounts.", ok: false }); return; }
+      setUsers(result.users || []);
+    } catch { setNote({ text: "Could not reach the server.", ok: false }); }
+    finally { setWorking(null); }
+  }
+  useEffect(() => { void load(); }, []);
+
+  const set = (key: keyof typeof blankAccount, value: string) => setDraft(d => ({ ...d, [key]: value }));
+  function reset() { setDraft(blankAccount); setEditing(null); }
+  function edit(u: AdminAccount) { setEditing(u.id); setDraft({ email: u.email, name: u.name, role: u.role, eventId: u.eventId, password: "" }); setNote(null); }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (draft.role === "event" && !draft.eventId) { setNote({ text: "Choose the event this account manages.", ok: false }); return; }
+    setWorking("save"); setNote(null);
+    try {
+      const body: Record<string, unknown> = { email: draft.email.trim(), name: draft.name.trim(), role: draft.role, eventId: draft.role === "event" ? draft.eventId : "" };
+      if (draft.password) body.password = draft.password;
+      const response = await fetch(editing ? `/api/admin-users/${editing}` : "/api/admin-users", {
+        method: editing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not save the account.", ok: false }); return; }
+      setNote({ text: editing ? `Saved ${result.user.email}.` : `Account created for ${result.user.email}. Share the password with them yourself; no email is sent.`, ok: true });
+      reset();
+      await load();
+    } catch { setNote({ text: "Could not reach the server.", ok: false }); }
+    finally { setWorking(null); }
+  }
+
+  async function toggle(u: AdminAccount) {
+    setWorking(u.id); setNote(null);
+    try {
+      const response = await fetch(`/api/admin-users/${u.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: !u.active }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not update the account.", ok: false }); return; }
+      setNote({ text: `${u.email} ${u.active ? "can no longer sign in (within a minute)" : "can sign in again"}.`, ok: true });
+      await load();
+    } catch { setNote({ text: "Could not reach the server.", ok: false }); }
+    finally { setWorking(null); }
+  }
+
+  async function remove(u: AdminAccount) {
+    if (!window.confirm(`Delete the account ${u.email}? They will no longer be able to sign in. This cannot be undone.`)) return;
+    setWorking(u.id); setNote(null);
+    try {
+      const response = await fetch(`/api/admin-users/${u.id}`, { method: "DELETE" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setNote({ text: result.error || "Could not delete the account.", ok: false }); return; }
+      if (editing === u.id) reset();
+      setNote({ text: `${u.email} deleted.`, ok: true });
+      await load();
+    } catch { setNote({ text: "Could not reach the server.", ok: false }); }
+    finally { setWorking(null); }
+  }
+
+  const seen = (iso: string | null) => iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Never";
+  const groups: Role[] = ["tech", "oc", "hospitality", "event"];
+
+  return <>
+    <form className="registration-admin-entry ra-announce-form" onSubmit={save} autoComplete="off">
+      <div className="ra-head"><h3>{editing ? "Edit account" : "New account"}</h3>{editing && <button type="button" onClick={reset}>Cancel edit</button>}</div>
+      <p className="ra-muted">Each account sees only its own tabs. The main admin login set on the server is always Tech.</p>
+      <div className="ra-announce-row">
+        <label>Email<input type="email" value={draft.email} onChange={e => set("email", e.target.value)} required autoComplete="off" /></label>
+        <label>Name (optional)<input value={draft.name} onChange={e => set("name", e.target.value)} maxLength={80} placeholder="e.g. Hospitality team" /></label>
+      </div>
+      <div className="ra-announce-row">
+        <label>Role<select value={draft.role} onChange={e => set("role", e.target.value)}>
+          {groups.map(r => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}
+        </select></label>
+        {draft.role === "event"
+          ? <label>Event<select value={draft.eventId} onChange={e => set("eventId", e.target.value)} required>
+              <option value="">Choose an event…</option>
+              {eventIds.map(id => <option key={id} value={id}>{events[id]}</option>)}
+            </select></label>
+          : <p className="ra-muted ra-role-help">Can open: {ROLE_HELP[draft.role]}</p>}
+      </div>
+      <label>{editing ? "New password (leave empty to keep the current one)" : "Password (at least 8 characters)"}
+        <input type="password" value={draft.password} onChange={e => set("password", e.target.value)} minLength={editing ? undefined : 8} required={!editing} autoComplete="new-password" /></label>
+      <div className="ra-announce-actions">
+        <button type="submit" disabled={working === "save"}>{working === "save" ? "Saving…" : editing ? "Save changes" : "Create account"}</button>
+        {note && <span role="status" className={note.ok ? "ra-ok" : "ra-error"}>{note.text}</span>}
+      </div>
+    </form>
+
+    <section className="registration-admin-entry">
+      <div className="ra-head"><h3>Accounts</h3>{users && <span className="ra-muted">{users.length}</span>}</div>
+      {!users && <p className="ra-muted">{working === "load" ? "Loading…" : "Not loaded."}</p>}
+      {users && !users.length && <p className="ra-muted">No accounts yet. Only the main admin login can sign in.</p>}
+      {users && users.length > 0 && <ul className="ra-announce-list">
+        {users.map(u => <li key={u.id} className={editing === u.id ? "editing" : ""}>
+          <div>
+            <strong>{u.name || u.email}</strong>
+            <div className="ra-announce-meta">
+              <span className="ra-badge neutral">{ROLE_NAME[u.role]}</span>
+              {u.role === "event" && <span className="ra-badge neutral">{events[u.eventId] || u.eventId}</span>}
+              {!u.active && <span className="ra-badge warn">Switched off</span>}
+              <span className="ra-muted">{u.email} · last sign-in {seen(u.lastLoginAt)}</span>
+            </div>
+            <p className="ra-muted">{u.role === "event" ? `Can open: ${events[u.eventId] || u.eventId}` : `Can open: ${ROLE_HELP[u.role]}`}</p>
+          </div>
+          <div className="ra-announce-buttons">
+            <button type="button" onClick={() => edit(u)} disabled={!!working}>Edit</button>
+            <button type="button" onClick={() => toggle(u)} disabled={!!working || u.email === selfEmail}>{u.active ? "Switch off" : "Switch on"}</button>
+            <button type="button" className="ra-danger" onClick={() => remove(u)} disabled={!!working || u.email === selfEmail}>{working === u.id ? "Deleting…" : "Delete"}</button>
+          </div>
+        </li>)}
+      </ul>}
+    </section>
   </>;
 }
