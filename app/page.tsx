@@ -3,7 +3,7 @@ import RegistrationForm from "@/components/RegistrationForm";
 import { MAIN_SITE, PUBLIC_SITE } from "@/lib/site";
 
 export default function Home() {
-  return <main className="page-shell">
+  return <main className="page-shell reg-paper">
     <header className="topbar">
       <div className="brand">
         <a className="logo-secret-trigger" href={PUBLIC_SITE} aria-label="Genvision 2027 home">
@@ -27,7 +27,7 @@ export default function Home() {
         </li>
       </ul>
     </section>
-    <RegistrationForm/>
+    <div className="clipboard"><i className="clip" aria-hidden="true"/><RegistrationForm/></div>
     <footer className="footer"><span> </span><span> </span></footer>
   </main>;
 }

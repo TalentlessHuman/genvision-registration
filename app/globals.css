@@ -483,3 +483,140 @@ body:has(.page-shell) {
 .ra-sub dl { margin: 10px 0 6px; display: grid; gap: 8px; }
 .ra-sub dt { font-weight: 700; font-size: .85rem; opacity: .8; }
 .ra-sub dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; }
+
+/* ===== Registration as a lab admission form: a printed paper form on a clipboard, on the same slate desk as the
+   participant dashboard. Scoped to .reg-paper (the public registration page); the admin pages are not affected. ===== */
+body:has(.reg-paper) {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='600'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .05' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .6 0 0 0 0 .85 0 0 0 0 .9 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 60% 48% at 30% 12%, rgba(255,226,170,.14), transparent 70%),
+    radial-gradient(ellipse 50% 50% at 100% 35%, rgba(122,62,157,.18), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.55) 100%),
+    linear-gradient(180deg, #14242c 0%, #0f1d25 50%, #0b161d 100%);
+  background-attachment: fixed;
+  background-color: #0f1d25;
+}
+.reg-paper {
+  --ink: #1c2330; --ink2: #545c68; --rule: #3b4250; --pen: #10306e; --red: #b3261e; --teal: #00879a;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .15 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .09' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .36 0 0 0 0 .2 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --board: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='500'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.6' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .06 0 0 0 0 .02 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
+}
+.reg-paper .topbar { border-bottom-color: #ffffff1a; }
+.reg-paper .hero { padding-bottom: 10px; }
+
+/* the clipboard: a hardboard backing with a steel clip */
+.reg-paper .clipboard { position: relative; max-width: 1000px; margin: 46px auto 0; padding: 64px 22px 24px; border-radius: 16px;
+  background: var(--board), radial-gradient(ellipse 80% 50% at 30% 10%, rgba(255,214,160,.18), transparent 70%), linear-gradient(160deg, #8a5a32, #6e4524 55%, #5b3819);
+  box-shadow: inset 0 2px 0 rgba(255,220,170,.25), inset 0 -3px 0 rgba(0,0,0,.25), 0 2px 2px rgba(0,0,0,.4), 0 30px 60px -10px rgba(0,0,0,.65); }
+.reg-paper .clip { position: absolute; z-index: 3; left: 50%; top: -24px; width: 230px; height: 96px; transform: translateX(-50%); pointer-events: none; filter: drop-shadow(0 8px 6px rgba(0,0,0,.45)); }
+.reg-paper .clip::before { content: ''; position: absolute; inset: 22px 0 0; clip-path: polygon(6% 0, 94% 0, 100% 62%, 92% 100%, 8% 100%, 0 62%);
+  background: radial-gradient(circle at 16% 66%, #6d747c 0 5px, #e6eaee 6px, transparent 8px), radial-gradient(circle at 84% 66%, #6d747c 0 5px, #e6eaee 6px, transparent 8px),
+    linear-gradient(180deg, #fafcfd 0%, #c9cfd6 30%, #8f979f 52%, #c4cad1 70%, #eef1f4 100%); }
+.reg-paper .clip::after { content: ''; position: absolute; left: 50%; top: 0; width: 120px; height: 44px; transform: translateX(-50%); border-radius: 22px 22px 6px 6px;
+  background: radial-gradient(ellipse 40% 30% at 50% 60%, #0f1d25 0 60%, transparent 63%), linear-gradient(180deg, #f6f8fa, #aab2ba 50%, #dfe4e8); }
+
+/* the paper */
+.page-shell.reg-paper :is(.registration-form, .pay-panel, .success-panel), .reg-paper .clipboard > .form-section {
+  position: relative; margin: 0; color: var(--ink); border: 0; border-radius: 2px; text-align: left;
+  background: var(--grain), var(--fibre), radial-gradient(ellipse 90% 70% at 18% 0%, rgba(255,255,255,.75), transparent 60%), linear-gradient(172deg, #fbf8ef 0%, #f3eddf 55%, #ebe3d1 100%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), inset 0 -18px 40px -24px rgba(110,80,30,.22), 0 1px 1px rgba(0,0,0,.25), 0 10px 18px -6px rgba(0,0,0,.45); }
+.page-shell.reg-paper :is(.registration-form, .pay-panel, .success-panel) { padding: 0; animation: none; }
+.reg-paper .clipboard > .form-section { padding: 34px 38px; }
+.page-shell.reg-paper .form-section, .page-shell.reg-paper .form-end { background: transparent; border: 0; }
+.page-shell.reg-paper .form-section { padding: 26px 44px 30px; background-image: linear-gradient(90deg, var(--rule) 50%, transparent 50%); background-size: 10px 1px; background-repeat: repeat-x; background-position: 0 100%; }
+.page-shell.reg-paper .form-end { padding: 24px 44px 34px; }
+
+/* printed letterhead */
+.reg-paper .form-letterhead { display: grid; grid-template-columns: 62px 1fr auto; gap: 18px; align-items: center; margin: 0 44px; padding: 34px 0 18px;
+  box-shadow: 0 2px 0 var(--ink), 0 5px 0 #f3eddf, 0 6px 0 var(--ink); }
+.reg-paper .form-letterhead img { width: 62px; height: 62px; object-fit: contain; filter: grayscale(.15) contrast(1.05); }
+.reg-paper .lh-text { display: grid; gap: 3px; min-width: 0; }
+.reg-paper .lh-text small { font: 600 10.5px/1.4 'DM Sans', sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
+.reg-paper .lh-text strong { font: 700 clamp(17px, 2.2vw, 23px)/1.2 Gelasio, Georgia, serif; letter-spacing: .02em; text-transform: uppercase; color: var(--ink); }
+.reg-paper .lh-text span { font: 400 13px/1.3 'Courier Prime', 'Courier New', monospace; color: var(--ink2); }
+.reg-paper .office-box { margin: 0; display: grid; grid-template-columns: auto; gap: 2px; min-width: 150px; padding: 8px 10px; box-shadow: inset 0 0 0 1px var(--ink); font: 400 11px/1.3 'Courier Prime', monospace; color: var(--ink2); }
+.reg-paper .office-box dt { text-transform: uppercase; letter-spacing: .08em; font-size: 9.5px; }
+.reg-paper .office-box dd { margin: 0 0 4px; color: var(--ink); font-weight: 700; }
+.reg-paper .office-box dd.blank { height: 22px; margin: 0; background: linear-gradient(90deg, var(--ink2) 50%, transparent 50%) 0 100% / 6px 1px repeat-x; }
+
+/* section heading */
+.page-shell.reg-paper .section-head { margin-bottom: 18px; }
+.page-shell.reg-paper .section-head h2 { color: var(--ink); font: 700 21px/1.25 Gelasio, Georgia, serif; letter-spacing: 0; margin: 0; }
+.page-shell.reg-paper .section-head h2::before { content: 'Section A · Participant details'; display: block; margin-bottom: 6px; font: 700 10.5px/1 'DM Sans', sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--teal); }
+.page-shell.reg-paper .section-head p, .page-shell.reg-paper .required-note { color: var(--ink2); font-size: 13.5px; }
+.page-shell.reg-paper .required-note { font-family: 'Courier Prime', monospace; font-size: 12px; }
+
+/* numbered printed fields with ruled lines; typed answers in a typewriter face */
+.page-shell.reg-paper .form-grid { gap: 22px 34px; counter-reset: q; }
+.page-shell.reg-paper .form-grid label, .page-shell.reg-paper .payment-details label { display: block; counter-increment: q; color: var(--ink); font: 700 11.5px/1.35 'DM Sans', sans-serif; letter-spacing: .07em; text-transform: uppercase; }
+.page-shell.reg-paper .form-grid label::before { content: counter(q, decimal-leading-zero) '.'; margin-right: 7px; font: 700 12px 'Courier Prime', monospace; color: var(--teal); letter-spacing: 0; }
+.page-shell.reg-paper :is(.form-grid, .payment-details) :is(input, select) {
+  display: block; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; border: 0; border-radius: 0; background-color: rgba(255,255,255,.32);
+  box-shadow: inset 0 -1.5px 0 var(--rule); color: var(--pen); font: 700 17px/1 'Courier Prime', 'Courier New', monospace; letter-spacing: .01em; text-transform: none; }
+.page-shell.reg-paper :is(.form-grid, .payment-details) :is(input, select):focus { outline: none; border: 0; background-color: rgba(0,135,154,.07); box-shadow: inset 0 -2px 0 var(--teal); }
+.page-shell.reg-paper .form-grid input::placeholder { color: #9c9a92; font: italic 400 14px 'DM Sans', sans-serif; letter-spacing: 0; }
+.page-shell.reg-paper :is(.form-grid, .payment-details) select:invalid, .page-shell.reg-paper .form-grid select option[value=""] { color: #9c9a92; }
+.page-shell.reg-paper .payment-details input[type=file] { height: auto; padding: 10px 6px; font: 400 14px 'DM Sans', sans-serif; color: var(--ink); }
+.page-shell.reg-paper :is(.field-hint, .payment-details small) { display: block; margin-top: 6px; color: var(--ink2); font: 400 12.5px/1.45 'DM Sans', sans-serif; letter-spacing: 0; text-transform: none; }
+
+/* declaration with a printed tick box */
+.page-shell.reg-paper .consent { color: var(--ink); font-size: 14px; }
+.page-shell.reg-paper .consent input { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin: 1px 0 0; border-radius: 0; background: rgba(255,255,255,.4); box-shadow: inset 0 0 0 1.5px var(--ink); cursor: pointer; }
+.page-shell.reg-paper .consent input:checked { background: rgba(255,255,255,.4) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310306e' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l5 5L21 5'/%3E%3C/svg%3E") center / 18px no-repeat; }
+
+/* buttons: square ink-blue and outlined */
+.page-shell.reg-paper .primary-btn { border-radius: 3px; background: var(--pen); color: #fff; font: 700 14px/1 'DM Sans', sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 16px 24px;
+  box-shadow: 0 2px 0 #071a40, 0 10px 18px -8px rgba(0,0,0,.5); }
+.page-shell.reg-paper .primary-btn:not(:disabled):hover { background: #173f8f; color: #fff; transform: translateY(-1px); box-shadow: 0 3px 0 #071a40, 0 14px 22px -8px rgba(0,0,0,.5); }
+.page-shell.reg-paper .secondary-btn { border-radius: 3px; border: 0; background: transparent; color: var(--pen); box-shadow: inset 0 0 0 1.5px var(--pen); font-weight: 700; }
+.page-shell.reg-paper .privacy-note { color: var(--ink2); font-style: italic; }
+.page-shell.reg-paper .error-message { background: rgba(179,38,30,.06); color: var(--red); border: 0; border-radius: 0; box-shadow: inset 3px 0 0 var(--red); font: 700 14px/1.5 'Courier Prime', monospace; }
+
+/* "check your details": a sticky note taped onto the form */
+.page-shell.reg-paper .review-box { position: relative; margin: 26px 0 4px; padding: 26px 22px 18px; border-radius: 0; color: #3b2f05; transform: rotate(-.6deg);
+  background: linear-gradient(175deg, #fff7b8, #fbe98a 70%, #f3dc72); box-shadow: 0 1px 1px rgba(0,0,0,.2), 0 12px 18px -8px rgba(0,0,0,.35); }
+.page-shell.reg-paper .review-box::before { content: ''; position: absolute; left: 50%; top: -12px; width: 120px; height: 26px; transform: translateX(-50%) rotate(2deg); background: rgba(240,236,220,.65); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+.page-shell.reg-paper .review-box strong { font: 700 17px Gelasio, Georgia, serif; }
+.page-shell.reg-paper .review-box dd { font: 700 15px 'Courier Prime', monospace; color: var(--pen); }
+.page-shell.reg-paper .review-box .secondary-btn { border-radius: 3px; box-shadow: inset 0 0 0 1.5px #8a6a12; color: #3b2f05; }
+
+/* after registering: the admission slip, stamped */
+.page-shell.reg-paper :is(.pay-panel, .success-panel) { padding: 44px 44px 36px; }
+.page-shell.reg-paper :is(.pay-panel, .success-panel) .success-icon { display: none; }
+.page-shell.reg-paper :is(.pay-panel, .success-panel) .eyebrow { display: block; color: var(--teal); font: 700 11px/1 'DM Sans', sans-serif; letter-spacing: .16em; text-transform: uppercase; }
+.page-shell.reg-paper :is(.pay-panel, .success-panel) h2 { color: var(--ink); font: 700 clamp(26px, 3.4vw, 34px)/1.2 Gelasio, Georgia, serif; margin: 10px 0 12px; max-width: 70%; }
+.page-shell.reg-paper :is(.pay-panel h2 em, .success-panel h2 em) { color: var(--pen); font-style: italic; }
+.page-shell.reg-paper .pay-lead, .page-shell.reg-paper .success-panel p { margin-left: 0; color: var(--ink2); max-width: 640px; }
+.page-shell.reg-paper .cred-box { margin-left: 0; max-width: 640px; border-radius: 0; background: rgba(255,255,255,.35); box-shadow: inset 0 0 0 1px var(--ink); }
+.page-shell.reg-paper .cred-box small { color: var(--ink2); text-transform: uppercase; letter-spacing: .08em; font: 700 10.5px 'DM Sans', sans-serif; }
+.page-shell.reg-paper .cred-box strong { color: var(--pen); font: 700 22px 'Courier Prime', monospace; }
+.page-shell.reg-paper .cred-box p { color: var(--ink2); }
+.page-shell.reg-paper .payment-details, .page-shell.reg-paper .pay-panel .error-message, .page-shell.reg-paper .pay-panel .privacy-note { margin-left: 0; max-width: 640px; }
+.page-shell.reg-paper .pay-actions { justify-content: flex-start; }
+.page-shell.reg-paper .pay-panel .paused-note { border-radius: 0; }
+.reg-paper .rubber-stamp { position: absolute; right: 38px; top: 34px; z-index: 2; display: grid; justify-items: center; gap: 2px; padding: 10px 18px 8px; border-radius: 6px; transform: rotate(-11deg);
+  color: rgba(178,34,34,.82); font: 400 clamp(24px, 3.2vw, 34px)/1 'Special Elite', 'Courier New', monospace; letter-spacing: .1em; text-transform: uppercase;
+  box-shadow: inset 0 0 0 3px currentColor, inset 0 0 0 6px transparent, inset 0 0 0 7px currentColor; mix-blend-mode: multiply;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 1 1 1 1 1'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.6 1.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 1 1 1 1 1'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.6 1.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"); }
+.reg-paper .rubber-stamp small { font: 400 11px/1 'Special Elite', monospace; letter-spacing: .2em; }
+.reg-paper .rubber-stamp.is-paid { color: rgba(27,122,58,.85); }
+.page-shell.reg-paper .success-panel .primary-btn { margin-top: 6px; }
+
+@media (max-width: 700px) {
+  .reg-paper .clipboard { margin-top: 38px; padding: 56px 8px 10px; border-radius: 12px; }
+  .reg-paper .clip { width: 170px; height: 80px; top: -20px; }
+  .reg-paper .clip::after { width: 92px; height: 38px; }
+  .reg-paper .form-letterhead { grid-template-columns: 46px 1fr; margin: 0 16px; padding-top: 24px; gap: 12px; }
+  .reg-paper .form-letterhead img { width: 46px; height: 46px; }
+  .reg-paper .office-box { display: none; }
+  .page-shell.reg-paper .form-section { padding: 22px 16px 26px; }
+  .page-shell.reg-paper .form-end { padding: 20px 16px 26px; }
+  .page-shell.reg-paper .form-grid { gap: 20px; }
+  .page-shell.reg-paper :is(.pay-panel, .success-panel) { padding: 96px 16px 26px; }
+  .page-shell.reg-paper :is(.pay-panel, .success-panel) h2 { max-width: none; }
+  .reg-paper .rubber-stamp { right: 16px; top: 22px; }
+  .reg-paper .clipboard > .form-section { padding: 26px 16px; }
+}
