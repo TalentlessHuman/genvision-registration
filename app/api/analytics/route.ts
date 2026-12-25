@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { getParticipants } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 export async function GET() {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("analytics");
+  if (denied) return denied;
   try {
     const { participants: members } = await getParticipants();
     const count = (key: string) => Object.entries(members.reduce((a: Record<string, number>, m: any) => { const v = String(m[key] || "Not specified"); a[v] = (a[v] || 0) + 1; return a; }, {} as Record<string, number>)).map(([name, value]) => ({ name, value: Number(value) })).sort((a,b) => b.value-a.value);
