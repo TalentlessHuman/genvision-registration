@@ -1738,6 +1738,52 @@ function UsersAdmin({ events, selfEmail }: { events: Record<string, string>; sel
     finally { setWorking(null); }
   }
 
+  // ---- several accounts at once: one line per account, "email, role, event" (event only for Event accounts) ----
+  const [bulkText, setBulkText] = useState("");
+  const [bulkPassword, setBulkPassword] = useState("");
+  const [bulkLog, setBulkLog] = useState<string[]>([]);
+  const slug = (name: string) => name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+  function fillEvents() {
+    // same address ending as the accounts already made (e.g. @genvision.in)
+    const domain = users?.map(u => u.email.split("@")[1]).find(Boolean) || "genvision.in";
+    const have = new Set((users || []).filter(u => u.role === "event").map(u => u.eventId));
+    const taken = new Set((users || []).map(u => u.email));
+    const lines = eventIds.filter(id => !have.has(id)).map(id => {
+      let email = `${slug(events[id]) || "event"}@${domain}`, n = 2;
+      while (taken.has(email)) email = `${slug(events[id])}${n++}@${domain}`;
+      taken.add(email);
+      return `${email}, event, ${events[id].trim()}`;
+    });
+    setBulkText(lines.join("\n"));
+    setBulkLog(lines.length ? [] : ["Every event already has an account."]);
+  }
+  async function createAll(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const rows = bulkText.split("\n").map(l => l.trim()).filter(Boolean);
+    if (!rows.length) return;
+    if (bulkPassword.length < 8) { setBulkLog(["The password must be at least 8 characters."]); return; }
+    setWorking("bulk"); const log: string[] = [];
+    for (const row of rows) {
+      const [email = "", roleText = "", ...rest] = row.split(",").map(x => x.trim());
+      const role = (["oc", "hospitality", "event", "tech"] as Role[]).find(r => r === roleText.toLowerCase() || ROLE_NAME[r].toLowerCase() === roleText.toLowerCase());
+      const eventText = rest.join(",").trim().toLowerCase();
+      const eventId = role === "event" ? eventIds.find(id => id === eventText || events[id].trim().toLowerCase() === eventText) : "";
+      if (!role) { log.push(`✗ ${email || row}: unknown role "${roleText}"`); continue; }
+      if (role === "event" && !eventId) { log.push(`✗ ${email}: event "${rest.join(",")}" not found`); continue; }
+      try {
+        const response = await fetch("/api/admin-users", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, role, eventId: eventId || "", name: role === "event" ? `${events[eventId as string].trim()} team` : "", password: bulkPassword }) });
+        const result = await response.json().catch(() => ({}));
+        log.push(response.ok ? `✓ ${result.user.email} (${ROLE_NAME[role]}${eventId ? ` · ${events[eventId as string].trim()}` : ""})` : `✗ ${email}: ${result.error || "could not create"}`);
+      } catch { log.push(`✗ ${email}: could not reach the server`); }
+      setBulkLog([...log]);
+    }
+    setBulkPassword("");
+    setBulkText(rows.filter((_, i) => log[i]?.startsWith("✗")).join("\n"));
+    setWorking(null);
+    await load();
+  }
+
   const seen = (iso: string | null) => iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Never";
   const groups: Role[] = ["tech", "oc", "hospitality", "event"];
 
@@ -1766,6 +1812,17 @@ function UsersAdmin({ events, selfEmail }: { events: Record<string, string>; sel
         <button type="submit" disabled={working === "save"}>{working === "save" ? "Saving…" : editing ? "Save changes" : "Create account"}</button>
         {note && <span role="status" className={note.ok ? "ra-ok" : "ra-error"}>{note.text}</span>}
       </div>
+    </form>
+
+    <form className="registration-admin-entry ra-announce-form" onSubmit={createAll} autoComplete="off">
+      <div className="ra-head"><h3>Add several accounts</h3><button type="button" onClick={fillEvents} disabled={!users || !!working}>Fill one account per event</button></div>
+      <p className="ra-muted">One account per line: <code>email, role, event</code>. Role is OC, Hospitality, Event or Tech; the event name is needed only for Event accounts. All of them get the password below.</p>
+      <label>Accounts<textarea value={bulkText} onChange={e => setBulkText(e.target.value)} rows={Math.min(10, Math.max(3, bulkText.split("\n").length + 1))} placeholder={"quiz@genvision.in, event, Quiz\nlogistics@genvision.in, oc"} /></label>
+      <label>Password for all of them (at least 8 characters)<input type="password" value={bulkPassword} onChange={e => setBulkPassword(e.target.value)} autoComplete="new-password" /></label>
+      <div className="ra-announce-actions">
+        <button type="submit" disabled={working === "bulk" || !bulkText.trim() || !bulkPassword}>{working === "bulk" ? "Creating…" : `Create ${bulkText.split("\n").filter(l => l.trim()).length || ""} accounts`}</button>
+      </div>
+      {bulkLog.length > 0 && <ul className="ra-bulk-log">{bulkLog.map((l, i) => <li key={i} className={l.startsWith("✗") ? "ra-error" : "ra-ok"}>{l}</li>)}</ul>}
     </form>
 
     <section className="registration-admin-entry">
