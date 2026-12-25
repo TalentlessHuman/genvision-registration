@@ -531,7 +531,7 @@ body:has(.reg-paper) {
 /* printed letterhead */
 .reg-paper .form-letterhead { display: grid; grid-template-columns: 62px 1fr auto; gap: 18px; align-items: center; margin: 0 44px; padding: 34px 0 18px;
   box-shadow: 0 2px 0 var(--ink), 0 5px 0 #f3eddf, 0 6px 0 var(--ink); }
-.reg-paper .form-letterhead img { width: 62px; height: 62px; object-fit: contain; filter: grayscale(.15) contrast(1.05); }
+.reg-paper .form-letterhead img { width: 62px; height: 62px; object-fit: contain; filter: brightness(0) opacity(.82); } /* the white logo printed in ink */
 .reg-paper .lh-text { display: grid; gap: 3px; min-width: 0; }
 .reg-paper .lh-text small { font: 600 10.5px/1.4 'DM Sans', sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
 .reg-paper .lh-text strong { font: 700 clamp(17px, 2.2vw, 23px)/1.2 Gelasio, Georgia, serif; letter-spacing: .02em; text-transform: uppercase; color: var(--ink); }
