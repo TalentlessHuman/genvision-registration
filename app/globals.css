@@ -473,3 +473,13 @@ body:has(.page-shell) {
 .page-shell .hero-perks svg { flex: none; color: #5ce1e6; margin-top: 2px; }
 .page-shell .hero-perks span { display: grid; gap: 2px; font-size: 14px; line-height: 1.5; color: #c8d1d9; }
 .page-shell .hero-perks b { color: #ffffff; font-size: 15px; font-weight: 700; }
+
+/* Event sign-up answers (submissions) in the Events tab */
+.ra-subs { margin: 14px 0; display: grid; gap: 8px; }
+.ra-subs h4 { margin: 0 0 4px; font-size: 1rem; }
+.ra-sub { padding: 10px 12px; border-radius: 4px; background: rgba(127, 127, 127, .08); }
+.ra-sub summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ra-sub-first { flex-basis: 100%; font-size: .9rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-sub dl { margin: 10px 0 6px; display: grid; gap: 8px; }
+.ra-sub dt { font-weight: 700; font-size: .85rem; opacity: .8; }
+.ra-sub dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; }
