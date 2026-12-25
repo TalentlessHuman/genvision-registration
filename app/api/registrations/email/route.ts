@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, getEmailJob, startEmail } from "@/lib/bridge";
 import type { EmailAttachment } from "@/lib/bridge";
 
@@ -13,8 +13,8 @@ const fail = (error: unknown) => {
 };
 
 export async function POST(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("participants");
+  if (denied) return denied;
   let body: { ids?: unknown; subject?: unknown; message?: unknown; signName?: unknown; signRole?: unknown; attachments?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }
   const ids = Array.isArray(body?.ids) ? body.ids.filter((id): id is string => typeof id === "string" && /^[a-f\d]{24}$/i.test(id)) : [];
@@ -36,8 +36,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("participants");
+  if (denied) return denied;
   const id = req.nextUrl.searchParams.get("job") || "";
   if (!/^[a-f\d-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid email job" }, { status: 400 });
   try { return NextResponse.json({ job: await getEmailJob(id) }); } catch (error) { return fail(error); }
