@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { BridgeError, getEmailLog } from "@/lib/bridge";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const admin = await getAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { admin, res: denied } = await requireAdmin("bulk-email");
+  if (denied) return denied;
   const days = Math.min(30, Math.max(1, Number(req.nextUrl.searchParams.get("days")) || 7));
   const email = (req.nextUrl.searchParams.get("email") || "").trim().toLowerCase().slice(0, 180);
   try {
