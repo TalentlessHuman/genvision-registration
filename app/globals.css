@@ -774,3 +774,29 @@ body:has(.reg-paper) {
 .registration-admin .ra-subtabs button { border-radius: 3px; font-weight: 700; }
 .registration-admin .ra-subtabs button[aria-pressed="true"] { background: #234f97; border-color: #234f97; color: #fff; }
 @media (max-width: 700px) { .ra-subtabs { flex-wrap: nowrap; overflow-x: auto; } .ra-subtabs button { flex: none; } }
+/* Teams section: fast picking */
+.ra-pick-ids-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.ra-pick-ids-row input { flex: 1 1 260px; min-width: 0; }
+.ra-pick-filters { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin: 6px 0; }
+.ra-pick-filters label { display: grid; gap: 4px; flex: 1 1 240px; max-width: 420px; }
+.ra-pick-list { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 2px; }
+.ra-pick-row { display: grid; grid-template-columns: 22px minmax(120px, 1.2fr) 92px minmax(0, 1.6fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 3px; background: #fff; box-shadow: 0 1px 2px rgba(20, 40, 80, .08); cursor: pointer; }
+.ra-pick-row:hover { background: #f3f7fd; }
+.ra-pick-row.is-on { background: #e6efff; box-shadow: 0 0 0 2px #2f6fd6 inset; }
+.ra-pick-row input { width: 18px; height: 18px; margin: 0; }
+.ra-pick-id { font-family: ui-monospace, monospace; font-size: 12px; color: #234f97; }
+.ra-pick-col { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-teams-existing summary { cursor: pointer; padding: 4px 0; }
+.ra-team-mini { padding: 8px 0; box-shadow: inset 0 -1px 0 #e8edf4; }
+.ra-team-mini-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.ra-team-mini-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.ra-team-chips { display: flex; gap: 4px; flex-wrap: wrap; flex-basis: 100%; max-height: 64px; overflow-y: auto; }
+.registration-admin .ra-team-bar .ra-chip-x, .registration-admin .ra-chip-x { padding: 3px 8px; font-size: 12px; border-radius: 3px; background: #2b3b55; color: #fff; border: 0; }
+@media (max-width: 700px) {
+  .ra-pick-row { grid-template-columns: 22px auto minmax(0, 1fr) auto; row-gap: 0; column-gap: 8px; padding: 6px 8px; }
+  .ra-pick-row input { grid-row: 1 / 3; }
+  .ra-pick-row strong { grid-column: 2 / 4; grid-row: 1; }
+  .ra-pick-row .ra-badge { grid-column: 4; grid-row: 1; }
+  .ra-pick-row .ra-pick-id { grid-column: 2; grid-row: 2; }
+  .ra-pick-row .ra-pick-col { grid-column: 3 / 5; grid-row: 2; font-size: 12px; }
+}
