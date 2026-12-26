@@ -62,6 +62,12 @@ export default function AdminDashboard() {
   const [seatDraft, setSeatDraft] = useState<Record<string, string>>({});
   const [modeDraft, setModeDraft] = useState<Record<string, "students" | "entries">>({});
   const [payNotes, setPayNotes] = useState<Record<string, { text: string; ok: boolean }>>({});
+  // Event page: search box and event-day check-in (participant IDs marked present), per event
+  const [evQuery, setEvQuery] = useState<Record<string, string>>({});
+  const [evTab, setEvTab] = useState<Record<string, "students" | "attendance" | "teams">>({});
+  const [arrived, setArrived] = useState<Record<string, "all" | "waiting" | "present">>({});
+  const [accView, setAccView] = useState<"board" | "table" | null>(null); // Hospitality starts on the board, Tech on the table
+  const [present, setPresent] = useState<Record<string, Record<string, boolean>>>({});
   const [capacity, setCapacity] = useState<Capacity>(null);
   // Accommodation controls
   const [accFilter, setAccFilter] = useState<"requested" | "awaiting_payment" | "pending" | "waitlisted" | "allotted" | "cancelled">("requested");
@@ -101,6 +107,7 @@ export default function AdminDashboard() {
   const [degree, setDegree] = useState("all");
   const [sort, setSort] = useState<"newest" | "oldest" | "name" | "college">("newest");
   const [open, setOpen] = useState<string | null>(null);
+  const [inEvent, setInEvent] = useState("all");
 
   async function loadAnalytics() {
     setAnalyticsMessage("");
@@ -231,6 +238,34 @@ export default function AdminDashboard() {
       setBusy(false);
     }
   }
+
+  async function loadAttendance(eventId: string) {
+    try {
+      const response = await fetch(`/api/registrations/attendance?eventId=${encodeURIComponent(eventId)}`);
+      if (!response.ok) return;
+      const result = await response.json();
+      setPresent(all => ({ ...all, [eventId]: Object.fromEntries((result.present || []).map((x: { participantId: string }) => [x.participantId, true])) }));
+    } catch { /* check-in just stays unknown */ }
+  }
+  async function markPresent(eventId: string, ids: string[], value: boolean) {
+    if (!ids.length) return;
+    // show it at once; put it back if the server says no
+    const before = present[eventId] || {};
+    setPresent(all => ({ ...all, [eventId]: { ...before, ...Object.fromEntries(ids.map(id => [id, value])) } }));
+    try {
+      const response = await fetch("/api/registrations/attendance", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eventId, participantIds: ids, present: value }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { setPresent(all => ({ ...all, [eventId]: before })); setMessage(result.error || "Could not update check-in."); return; }
+      setPresent(all => ({ ...all, [eventId]: Object.fromEntries((result.present || []).map((x: { participantId: string }) => [x.participantId, true])) }));
+    } catch { setPresent(all => ({ ...all, [eventId]: before })); setMessage("Could not reach the server. Check-in not saved."); }
+  }
+  async function copyContacts(eventId: string) {
+    const { teams, solo } = eventSummary(eventId);
+    const lines = [...teams.flatMap(t => t.members.map(p => `${p.fullName}, ${p.mobile || "-"}, ${t.name}`)), ...solo.map(p => `${p.fullName}, ${p.mobile || "-"}`)];
+    try { await navigator.clipboard.writeText(lines.join("\n")); setMessage(`Copied ${lines.length} names and phone numbers for ${events[eventId]?.trim()}. Paste them anywhere, e.g. to make a WhatsApp group.`); }
+    catch { setMessage("Your browser blocked copying. Use Export Excel instead."); }
+  }
+  useEffect(() => { if (section === "events") Object.keys(events).forEach(id => void loadAttendance(id)); }, [section, events]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function saveSeats(eventId: string) {
     const raw = (seatDraft[eventId] ?? "").trim();
@@ -563,6 +598,11 @@ export default function AdminDashboard() {
       });
   }, [roomSeekers, accFilter, accQuery]);
 
+  // quick search on the room board: when one student is left, bring their card into view
+  useEffect(() => {
+    if (section !== "accommodation" || !accQuery.trim() || accVisible.length !== 1) return;
+    document.getElementById(`acc-${accVisible[0]._id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [accQuery, accVisible, section]);
   const genders = useMemo(() => Array.from(new Set(participants.map(p => p.gender?.trim()).filter(Boolean) as string[])).sort(), [participants]);
   const recipients = useMemo(() => participants.filter(p => {
     const ev = p.events || [];
@@ -581,7 +621,8 @@ export default function AdminDashboard() {
     const rows = participants.filter(p =>
       (!q || [p.fullName, p.email, p.college, p.registrationId, p.mobile, p.payment?.transactionId, p.payment?.orderId].some(v => v?.toLowerCase().includes(q)))
       && (payment === "all" || (payment === "paid" ? paid(p) : payment === "pending" ? pendingPay(p) : !paid(p)))
-      && (degree === "all" || p.degree?.trim() === degree));
+      && (degree === "all" || p.degree?.trim() === degree)
+      && (inEvent === "all" || (inEvent === "none" ? !p.events?.length : p.events?.includes(inEvent))));
     const by = {
       newest: (a: Participant, b: Participant) => +new Date(b.createdAt) - +new Date(a.createdAt),
       oldest: (a: Participant, b: Participant) => +new Date(a.createdAt) - +new Date(b.createdAt),
@@ -589,7 +630,7 @@ export default function AdminDashboard() {
       college: (a: Participant, b: Participant) => (a.college || "").localeCompare(b.college || "")
     }[sort];
     return [...rows].sort(by);
-  }, [participants, query, payment, degree, sort]);
+  }, [participants, query, payment, degree, sort, inEvent]);
 
   async function exportSheet(rows: Record<string, string | number>[], sheet: string, file: string) {
     const XLSX = await import("xlsx");
@@ -700,6 +741,20 @@ export default function AdminDashboard() {
           <section aria-busy={busy}>
             {section === "overview" && allowed("overview") && (
               <>
+                {(() => {
+                  const today = new Date().toDateString();
+                  const isToday = (d?: string | null) => !!d && new Date(d).toDateString() === today;
+                  return <>
+                    <h3 className="ra-section-title">Today</h3>
+                    <dl className="registration-admin-stats ra-today">
+                      <div><dt>New registrations</dt><dd>{participants.filter(p => isToday(p.createdAt)).length}</dd></div>
+                      <div><dt>Paid today</dt><dd className="ra-good">{participants.filter(p => paid(p) && isToday(p.payment?.paidAt)).length}</dd></div>
+                      <div><dt>Started paying, not finished</dt><dd className="ra-warn">{participants.filter(pendingPay).length}</dd></div>
+                      <div><dt>Rooms waiting</dt><dd className="ra-warn">{accCount("pending")}</dd></div>
+                    </dl>
+                    <h3 className="ra-section-title">So far</h3>
+                  </>;
+                })()}
                 <dl className="registration-admin-stats">
                   <div><dt>Participants</dt><dd>{participants.length}</dd></div>
                   <div><dt>Paid</dt><dd className="ra-good">{paidCount}</dd></div>
@@ -709,6 +764,9 @@ export default function AdminDashboard() {
                   <div><dt>Rooms allotted</dt><dd>{accCount("allotted")}{capacity ? <small className="ra-muted"> / {capacity.male.cap + capacity.female.cap}</small> : null}</dd></div>
                 </dl>
 
+                {(registrations || blocked || payments) && <details className="registration-admin-entry ra-controls">
+                <summary>Controls: pause registrations or payments, blocked list</summary>
+                <p className="ra-tip">These change what every student sees. Use them only when the team has agreed.</p>
                 {registrations && <section className="registration-admin-entry">
                   <div className="ra-head"><h3>Registrations</h3>
                     <span className={`ra-badge ${registrations.paused ? "" : "ok"}`}>{registrations.paused ? "Paused" : "Open"}</span></div>
@@ -755,6 +813,7 @@ export default function AdminDashboard() {
                       onClick={() => void togglePayments(!payments.paused)}>{saving === "payments" ? "Saving…" : payments.paused ? "Resume payments" : "Pause payments"}</button>
                   </div>
                 </section>}
+                </details>}
 
                 <section className="registration-admin-entry">
                   <div className="ra-head"><h3>Events at a glance</h3>{allowed("events") && <button type="button" onClick={() => setSection("events")}>Open events</button>}</div>
@@ -789,8 +848,8 @@ export default function AdminDashboard() {
               <>
                 <div className="ra-filters">
                   <label className="ra-grow">Search<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, login ID, email, phone, college or transaction ID" /></label>
-                  <label>Payment<select value={payment} onChange={e => setPayment(e.target.value as typeof payment)}>
-                    <option value="all">All</option><option value="paid">Paid</option><option value="pending">Pending (started payment)</option><option value="unpaid">Not paid</option>
+                  <label>Event<select value={inEvent} onChange={e => setInEvent(e.target.value)}>
+                    <option value="all">All events</option><option value="none">Not in any event</option>{eventIds.map(id => <option key={id} value={id}>{events[id]}</option>)}
                   </select></label>
                   <label>Degree / class<select value={degree} onChange={e => setDegree(e.target.value)}>
                     <option value="all">All</option>{degrees.map(d => <option key={d}>{d}</option>)}
@@ -802,6 +861,12 @@ export default function AdminDashboard() {
                     Export Excel ({visible.length})
                   </button>
                 </div>
+                <div className="ra-chiprow" role="group" aria-label="Payment">
+                  {([["all", "Everyone"], ["paid", "Paid"], ["pending", "Started paying"], ["unpaid", "Not paid"]] as const).map(([key, label]) => (
+                    <button type="button" key={key} aria-pressed={payment === key} onClick={() => setPayment(key)}>{label} <span>{participants.filter(p => key === "all" || (key === "paid" ? paid(p) : key === "pending" ? pendingPay(p) : !paid(p))).length}</span></button>
+                  ))}
+                </div>
+                <p className="ra-tip">Tap a student's row to see all their details and actions.</p>
                 {!visible.length && !busy && <p className="ra-muted">No participants match these filters.</p>}
                 {visible.length > 0 && (
                   <div className="ra-table-wrap"><table className="ra-table ra-people">
@@ -816,8 +881,40 @@ export default function AdminDashboard() {
               </>
             )}
 
-            {section === "accommodation" && allowed("accommodation") && (
-              <>
+            {section === "accommodation" && allowed("accommodation") && (() => {
+              const view = accView ?? (me?.role === "hospitality" ? "board" : "table");
+              const accCard = (p: Participant) => {
+                const st = accStatus(p);
+                const canAssign = paid(p) && !isSchool(p);
+                const room = rooms[p._id] ?? p.accommodation?.location ?? "";
+                const working = saving === p._id;
+                return <li key={p._id} id={`acc-${p._id}`} className={`ra-pcard ra-acc-card${accVisible.length === 1 && accQuery.trim() ? " is-found" : ""}`}>
+                  <div className="ra-pcard-main">
+                    <strong>{p.fullName}</strong>
+                    <span className="ra-muted">{p.registrationId || "No ID"} · {p.gender || "Gender not given"} · {p.college}</span>
+                    <span className="ra-pcard-meta">{p.mobile && <a href={`tel:${p.mobile}`}>{p.mobile}</a>}
+                      <span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
+                      {p.collegeId && <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">College ID</a>}</span>
+                    {st === "cancelled" && p.accommodation?.cancelReason && <small className="ra-muted">Reason: {p.accommodation.cancelReason}</small>}
+                  </div>
+                  <div className="ra-acc-do">
+                    {canAssign && st !== "cancelled"
+                      ? <input className="ra-room" aria-label={`Hostel and room for ${p.fullName}`} value={room} maxLength={160} placeholder="Hostel and room, e.g. H12 / 204" onChange={e => setRooms(r => ({ ...r, [p._id]: e.target.value }))} />
+                      : p.accommodation?.location ? <span>Room: <b>{p.accommodation.location}</b></span> : null}
+                    <div className="ra-pcard-actions">
+                      {!canAssign && st !== "cancelled" && <span className="ra-muted">{isSchool(p) ? "Not eligible (school student)" : "Can't allot until paid"}</span>}
+                      {canAssign && st !== "cancelled" && <button type="button" className="ra-primary" disabled={working || !room.trim() || (st === "allotted" && room.trim() === (p.accommodation?.location || ""))}
+                        onClick={() => void setAccommodation(p, "allotted")}>{working ? "Saving…" : st === "allotted" ? "Update room" : "Allot"}</button>}
+                      {canAssign && st === "cancelled" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Reopen</button>}
+                      {st === "waitlisted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Move to pending</button>}
+                      {st === "pending" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "waitlisted")}>To waitlist</button>}
+                      {st === "allotted" && <button type="button" disabled={working} onClick={() => void setAccommodation(p, "pending")}>Back to pending</button>}
+                      {st !== "cancelled" && <button type="button" className="admin-danger" disabled={working} onClick={() => void setAccommodation(p, "cancelled")}>Cancel</button>}
+                    </div>
+                  </div>
+                </li>;
+              };
+              return <>
                 <dl className="registration-admin-stats">
                   <div><dt>Requested</dt><dd>{roomSeekers.length}</dd></div>
                   <div><dt>Pending</dt><dd className="ra-warn">{accCount("pending")}</dd></div>
@@ -842,7 +939,9 @@ export default function AdminDashboard() {
                     </tr>
                   ))}</tbody>
                 </table></div>
-                <p className="ra-muted">Rooms can be allotted once a participant has paid. Class 11 and 12 students are not offered accommodation.</p>
+                <p className="ra-tip">Rooms can be allotted once a student has paid. Class 11 and 12 students are not offered accommodation.</p>
+                <details className="registration-admin-entry ra-controls">
+                <summary>Settings: room limits and accommodation requests</summary>
                 {accRequests && <section className="registration-admin-entry">
                   <div className="ra-head"><h3>Accommodation requests</h3>
                     <span className={`ra-badge ${accRequests.closed ? "" : "ok"}`}>{accRequests.closed ? "Closed" : "Open"}</span></div>
@@ -870,17 +969,45 @@ export default function AdminDashboard() {
                   {capDraft && <button type="button" onClick={() => setCapDraft(null)}>Reset</button>}
                   <span className="ra-muted">Taken: {capacity.male.reserved} male, {capacity.female.reserved} female. A limit can't go below the rooms already taken.</span>
                 </form>}
+                </details>
                 <div className="ra-filters">
-                  <label className="ra-grow">Search<input type="search" value={accQuery} onChange={e => setAccQuery(e.target.value)} placeholder="Name, login ID, college, phone or room" /></label>
-                  <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
+                  <label className="ra-grow">Find a student<input type="search" value={accQuery} onChange={e => setAccQuery(e.target.value)} placeholder="Name, login ID, college, phone or room" /></label>
+                  <div className="ra-seg" role="group" aria-label="View">
+                    <button type="button" aria-pressed={view === "board"} onClick={() => { setAccView("board"); setAccFilter("requested"); }}>Board</button>
+                    <button type="button" aria-pressed={view === "table"} onClick={() => setAccView("table")}>Table</button>
+                  </div>
+                  {view === "table" && <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
                     <option value="requested">All requests</option><option value="pending">Pending</option><option value="awaiting_payment">Awaiting payment</option><option value="waitlisted">Waitlisted</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
-                  </select></label>
+                  </select></label>}
                   <button type="button" onClick={() => void exportAccommodation().catch(() => setMessage("Could not export accommodation."))} disabled={busy || !accVisible.length}>
                     Export Excel ({accVisible.length})
                   </button>
                 </div>
                 {!accVisible.length && !busy && <p className="ra-muted">{roomSeekers.length ? "Nobody matches these filters." : "No accommodation requests yet."}</p>}
-                {accVisible.length > 0 && (
+                {accVisible.length > 0 && view === "board" && (() => {
+                  const columns: { key: AccommodationStatus; title: string; tip: string }[] = [
+                    { key: "pending", title: "Pending", tip: "Paid and waiting for a room: type the hostel and room, then Allot." },
+                    { key: "awaiting_payment", title: "Awaiting payment", tip: "Asked for a room but hasn't paid yet. Nothing to do until they pay." },
+                    { key: "waitlisted", title: "Waitlisted", tip: "Rooms were full. Move to Pending when a room frees up." },
+                    { key: "allotted", title: "Allotted", tip: "Room given. Change the room and press Update room if needed." }
+                  ];
+                  const cancelled = accVisible.filter(p => accStatus(p) === "cancelled");
+                  return <>
+                    <div className="ra-board">
+                      {columns.map(col => {
+                        const people = accVisible.filter(p => accStatus(p) === col.key);
+                        return <section key={col.key} className={`ra-board-col is-${col.key}`}>
+                          <h3>{col.title} <span className="ra-badge">{people.length}</span></h3>
+                          <p className="ra-tip">{col.tip}</p>
+                          <ul className="ra-pcards">{people.map(p => accCard(p))}</ul>
+                          {!people.length && <p className="ra-muted">Nobody here.</p>}
+                        </section>;
+                      })}
+                    </div>
+                    {cancelled.length > 0 && <details className="registration-admin-entry"><summary>Cancelled ({cancelled.length})</summary><ul className="ra-pcards">{cancelled.map(p => accCard(p))}</ul></details>}
+                  </>;
+                })()}
+                {accVisible.length > 0 && view === "table" && (
                   <div className="ra-table-wrap"><table className="ra-table ra-acc-table">
                     <thead><tr><th>Name</th><th>Login ID</th><th>Gender</th><th>College</th><th>Phone</th><th>Payment</th><th>ID card</th><th>Status</th><th>Hostel / room</th><th>Actions</th></tr></thead>
                     <tbody>{accVisible.map(p => {
@@ -913,8 +1040,8 @@ export default function AdminDashboard() {
                     })}</tbody>
                   </table></div>
                 )}
-              </>
-            )}
+              </>;
+            })()}
 
             {section === "email" && allowed("email") && (
               <>
@@ -1014,8 +1141,6 @@ export default function AdminDashboard() {
                           <span className="ra-muted">{ruleText(id)}</span>
                         </span>
                       </summary>
-                      <div className="ra-head"><span /><button type="button" disabled={!s.registered.length}
-                        onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button></div>
 {isTech ? (
                       <form className="ra-filters ra-seats" onSubmit={e => { e.preventDefault(); void saveSeats(id); }}>
                         <label>Seat limit<input type="number" min={0} step={1} value={seatValue} placeholder="No limit"
@@ -1028,70 +1153,122 @@ export default function AdminDashboard() {
                         <span className="ra-muted">{seats ? `${used} of ${seats} ${unit} taken${seatMode === "entries" ? ` (${s.teams.length} teams + ${s.solo.length} solo)` : ""}${used >= seats ? (seatMode === "entries" ? " · new teams and solo entries closed; members can still join existing teams" : " · registration closed for new students") : ""}` : "No limit. Leave empty or 0 for unlimited."}</span>
                       </form>
                       ) : (seats > 0 && <p className="ra-muted">Seat limit: {seats} {unit} · {used} taken. Ask Tech to change it.</p>)}
-                      {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
                       {(() => {
-                        const subs = s.registered.map(p => ({ p, a: answersFor(p, id) })).filter(x => x.a?.answers?.length);
-                        if (!subs.length) return null;
-                        return (
-                          <div className="ra-subs">
-                            <h4>Submissions <span className="ra-muted">({subs.length})</span></h4>
-                            {subs.map(({ p, a }) => (
-                              <details key={p._id} className="ra-sub">
-                                <summary><strong>{p.fullName}</strong><span className="ra-muted">{p.registrationId || ""} · {p.college}</span>
-                                  <span className="ra-sub-first">{a!.answers[0]?.answer}</span></summary>
-                                <dl>{a!.answers.map((x, i) => <div key={i}><dt>{x.question}</dt><dd>{x.answer || "—"}</dd></div>)}</dl>
-                                {a!.submittedAt && <p className="ra-muted">Submitted {day(a!.submittedAt)}, {clock(a!.submittedAt)}</p>}
-                              </details>
-                            ))}
-                          </div>
+                        const tab = evTab[id] || "students";
+                        const here = present[id] || {};
+                        const presentCount = s.registered.filter(p => here[p._id]).length;
+                        const q = (evQuery[id] || "").trim().toLowerCase();
+                        const hit = (p: Participant, team = "") => !q || [p.fullName, p.registrationId, p.college, p.mobile, team].some(v => v?.toLowerCase().includes(q));
+                        const showP = (p: Participant) => tab !== "attendance" || (arrived[id] || "all") === "all" || ((arrived[id] === "present") === !!here[p._id]);
+                        const person = (p: Participant, extra: React.ReactNode = null) => (
+                          <li key={p._id} className={`ra-pcard${tab === "attendance" && here[p._id] ? " is-present" : ""}`}>
+                            <div className="ra-pcard-main">
+                              <strong>{p.fullName}</strong>
+                              <span className="ra-muted">{p.registrationId || "No ID"} · {p.college}</span>
+                              <span className="ra-pcard-meta">{p.mobile && <a href={`tel:${p.mobile}`}>{p.mobile}</a>}<span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
+                                {tab === "students" && here[p._id] && <span className="ra-badge ok">Present</span>}</span>
+                            </div>
+                            {extra && <div className="ra-pcard-actions">{extra}</div>}
+                          </li>
                         );
-                      })()}
-                      {canTeam && s.solo.length > 0 && <div className="ra-team-maker">
-                        <p className="ra-muted">Make a team: tick solo entrants below, type a new team name (or an existing team's name to add them to it), then save. Teams here can have up to {rules[id]?.max} members{pairing ? `; the event asks for at least ${rules[id]?.min}` : ""}.</p>
-                        <div className="ra-filters">
-                          <label className="ra-grow">Team name<input value={nameDraft} maxLength={100} placeholder="e.g. Team Helix"
-                            onChange={e => setTeamNameDraft(t => ({ ...t, [id]: e.target.value }))} /></label>
-                          <button type="button" disabled={teamWorking || !picked.length || !nameDraft.trim()} onClick={() => void makeTeam(id)}>
-                            {teamWorking ? "Saving…" : target ? `Add ${picked.length} to "${target.name}"` : `Make team with ${picked.length} selected`}</button>
-                        </div>
-                        {target && <p className="ra-muted">"{target.name}" has {target.members.length} members; adding {picked.length} makes {target.members.length + picked.length} (limit {rules[id]?.max}).</p>}
-                      </div>}
-                      {s.registered.length > 0 && (
-                        <div className="ra-table-wrap"><table className="ra-table ra-event-table">
-                          <thead><tr><th>Team</th><th>Name</th><th>Login ID</th><th>College</th><th>Phone</th><th>Payment</th><th>Role</th></tr></thead>
-                          <tbody>
-                            {s.teams.flatMap(t => {
-                              const rows = [...t.members.map(p => ({ p, role: teamFor(p, id)?.role === "leader" ? "Creator" : "Member" })),
-                                ...t.requests.map(p => ({ p, role: "Requested" }))];
-                              return rows.map(({ p, role }, i) => (
-                                <tr key={`${t.name}-${p._id}`} className={i === 0 ? "ra-group-start" : ""}>
-                                  {i === 0 && <td rowSpan={rows.length} className="ra-group">
-                                    <strong>{t.name}</strong>
-                                    <span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? `/${t.size}` : ""}</span>
-                                  </td>}
-                                  <td>{p.fullName}</td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
-                                  <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
-                                  <td>{role === "Requested" ? <span className="ra-badge">Requested</span> : role}
-                                    {role !== "Requested" && <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove</button>}</td>
-                                </tr>
-                              ));
+                        const presentBtn = (p: Participant) => <button type="button" className={`ra-present${here[p._id] ? " is-on" : ""}`} onClick={() => void markPresent(id, [p._id], !here[p._id])}>{here[p._id] ? "✓ Present" : "Mark present"}</button>;
+                        const teams = s.teams.filter(t => t.members.some(p => hit(p, t.name)));
+                        const solos = s.solo.filter(p => hit(p));
+                        const tabs: [typeof tab, string][] = [["students", `Students (${s.registered.length})`], ["attendance", `Attendance (${presentCount}/${s.registered.length})`], ...(canTeam ? [["teams", `Teams (${s.teams.length})`] as [typeof tab, string]] : [])];
+                        return <>
+                          <div className="ra-subtabs" role="tablist">
+                            {tabs.map(([key, label]) => <button type="button" role="tab" key={key} aria-pressed={tab === key} onClick={() => setEvTab(t => ({ ...t, [id]: key }))}>{label}</button>)}
+                          </div>
+
+                          {tab === "students" && <dl className="registration-admin-stats ra-ev-stats">
+                            <div><dt>Registered</dt><dd>{s.registered.length}</dd></div>
+                            {canTeam && <div><dt>Teams</dt><dd>{s.teams.length}</dd></div>}
+                            <div><dt>{pairing ? "Solo, to pair" : canTeam ? "Without a team" : "Individual"}</dt><dd className={pairing && s.solo.length ? "ra-warn" : ""}>{s.solo.length}</dd></div>
+                            {seats > 0 && <div><dt>{unit === "seats" ? "Seats left" : "Places left"}</dt><dd className={used >= seats ? "ra-warn" : "ra-good"}>{Math.max(0, seats - used)}<small className="ra-muted"> of {seats}</small></dd></div>}
+                          </dl>}
+                          {tab === "attendance" && <dl className="registration-admin-stats ra-ev-stats">
+                            <div><dt>Present</dt><dd className="ra-good">{presentCount}</dd></div>
+                            <div><dt>Not yet arrived</dt><dd className="ra-warn">{s.registered.length - presentCount}</dd></div>
+                            <div><dt>Registered</dt><dd>{s.registered.length}</dd></div>
+                          </dl>}
+
+                          <div className="ra-ev-tools">
+                            <label className="ra-grow">Find a student{canTeam ? " or team" : ""}<input type="search" value={evQuery[id] || ""} onChange={e => setEvQuery(qq => ({ ...qq, [id]: e.target.value }))} placeholder={`Name, login ID, college, phone${canTeam ? " or team" : ""}`} /></label>
+                            {tab === "students" && <>
+                              <button type="button" disabled={!s.registered.length} onClick={() => void copyContacts(id)}>Copy contact list</button>
+                              <button type="button" disabled={!s.registered.length} onClick={() => void exportEvent(id).catch(() => setMessage("Could not export this event."))}>Export Excel</button>
+                            </>}
+                            {tab === "attendance" && <div className="ra-seg" role="group" aria-label="Show">
+                              {([["all", "Everyone"], ["waiting", "Not yet arrived"], ["present", "Present"]] as const).map(([k, l]) => <button type="button" key={k} aria-pressed={(arrived[id] || "all") === k} onClick={() => setArrived(a => ({ ...a, [id]: k }))}>{l}</button>)}
+                            </div>}
+                          </div>
+                          {tab === "students" && <p className="ra-tip">Everyone registered for this event. <b>Copy contact list</b> copies names and phone numbers (e.g. to make a WhatsApp group).</p>}
+                          {tab === "attendance" && <p className="ra-tip">On event day, tap <b>Mark present</b> as each student arrives{canTeam ? <>, or <b>Check in team</b> for a whole team</> : null}. Tap again to undo. Everyone signed in to this event sees the same list.</p>}
+                          {tab === "teams" && <p className="ra-tip">Tick students who don&apos;t have a team, then type a team name in the dark bar at the bottom and press <b>Make team</b>. Type an existing team&apos;s name to add them to it. Teams can have up to {rules[id]?.max} members{pairing ? `; this event needs at least ${rules[id]?.min}` : ""}.</p>}
+                          {!s.registered.length && <p className="ra-muted">Nobody has registered yet.</p>}
+
+                          {tab === "students" && <>
+                            {(() => {
+                              const subs = s.registered.map(p => ({ p, a: answersFor(p, id) })).filter(x => x.a?.answers?.length);
+                              if (!subs.length) return null;
+                              return (
+                                <div className="ra-subs">
+                                  <h4>Submissions <span className="ra-muted">({subs.length})</span></h4>
+                                  {subs.map(({ p, a }) => (
+                                    <details key={p._id} className="ra-sub">
+                                      <summary><strong>{p.fullName}</strong><span className="ra-muted">{p.registrationId || ""} · {p.college}</span>
+                                        <span className="ra-sub-first">{a!.answers[0]?.answer}</span></summary>
+                                      <dl>{a!.answers.map((x, i) => <div key={i}><dt>{x.question}</dt><dd>{x.answer || "—"}</dd></div>)}</dl>
+                                      {a!.submittedAt && <p className="ra-muted">Submitted {day(a!.submittedAt)}, {clock(a!.submittedAt)}</p>}
+                                    </details>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </>}
+
+                          {s.registered.length > 0 && <div className="ra-ev-people">
+                            {teams.map(t => {
+                              const members = t.members.filter(showP);
+                              const ids = t.members.map(p => p._id), all = ids.length > 0 && ids.every(x => here[x]);
+                              if (tab === "attendance" && !members.length) return null;
+                              return <section key={t.name} className="ra-team-card">
+                                <div className="ra-team-head">
+                                  <strong>{t.name}</strong>
+                                  <span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? ` of ${t.size}` : ""} members</span>
+                                  {tab === "attendance" && <button type="button" className={`ra-present${all ? " is-on" : ""}`} onClick={() => void markPresent(id, ids, !all)}>{all ? "✓ Team checked in" : "Check in team"}</button>}
+                                </div>
+                                <ul className="ra-pcards">{members.map(p => person(p,
+                                  tab === "attendance" ? presentBtn(p)
+                                  : tab === "teams" ? <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove from team</button>
+                                  : null))}</ul>
+                                {tab === "teams" && t.requests.length > 0 && <p className="ra-muted">Asked to join: {t.requests.map(p => p.fullName).join(", ")}</p>}
+                              </section>;
                             })}
-                            {s.solo.map((p, i) => (
-                              <tr key={`solo-${p._id}`} className={i === 0 ? "ra-group-start" : ""}>
-                                {i === 0 && <td rowSpan={s.solo.length} className={`ra-group${pairing ? " ra-solo" : ""}`}>
-                                  <strong>{pairing ? "Solo — to pair" : "Individual"}</strong>
-                                  <span className="ra-badge">{s.solo.length}</span>
-                                </td>}
-                                <td>{p.fullName}</td><td>{p.registrationId || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
-                                <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
-                                <td>{canTeam
-                                  ? <label className="ra-team-pick"><input type="checkbox" checked={picked.includes(p._id)} onChange={() => togglePick(p._id)} /> {pairing ? "To pair" : "Individual"}</label>
-                                  : (pairing ? "To pair" : "Individual")}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table></div>
-                      )}
+                            {(() => {
+                              const list = solos.filter(showP);
+                              if (!list.length) return null;
+                              return <section className="ra-team-card ra-solo-card">
+                                <div className="ra-team-head"><strong>{canTeam ? (pairing ? "Solo, to pair into teams" : "Without a team") : "Participants"}</strong><span className="ra-badge">{list.length}</span></div>
+                                <ul className="ra-pcards">{list.map(p => person(p,
+                                  tab === "attendance" ? presentBtn(p)
+                                  : tab === "teams" ? <label className={`ra-team-pick${picked.includes(p._id) ? " is-on" : ""}`}><input type="checkbox" checked={picked.includes(p._id)} onChange={() => togglePick(p._id)} /> Select for a team</label>
+                                  : null))}</ul>
+                              </section>;
+                            })()}
+                            {!teams.length && !solos.length && <p className="ra-muted">Nobody matches “{evQuery[id]}”.</p>}
+                            {tab === "teams" && !s.solo.length && <p className="ra-muted">Everyone is in a team.</p>}
+                            {tab === "teams" && picked.length > 0 && <div className="ra-team-bar">
+                              <span><b>{picked.length}</b> selected</span>
+                              <input value={nameDraft} maxLength={100} placeholder="Team name (new, or an existing team)" list={`teams-${id}`} onChange={e => setTeamNameDraft(t => ({ ...t, [id]: e.target.value }))} />
+                              <datalist id={`teams-${id}`}>{s.teams.map(t => <option key={t.name} value={t.name} />)}</datalist>
+                              <button type="button" disabled={teamWorking || !nameDraft.trim()} onClick={() => void makeTeam(id)}>{teamWorking ? "Saving…" : target ? `Add to "${target.name}"` : "Make team"}</button>
+                              <button type="button" className="ra-link-button" onClick={() => setTeamPick(tp => ({ ...tp, [id]: [] }))}>Clear</button>
+                              {target && <small className="ra-muted">{target.members.length} + {picked.length} = {target.members.length + picked.length} members (limit {rules[id]?.max})</small>}
+                            </div>}
+                          </div>}
+                        </>;
+                      })()}
                     </details>
                   );
                 })}
