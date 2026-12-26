@@ -65,6 +65,9 @@ export default function AdminDashboard() {
   // Event page: search box and event-day check-in (participant IDs marked present), per event
   const [evQuery, setEvQuery] = useState<Record<string, string>>({});
   const [evTab, setEvTab] = useState<Record<string, "students" | "attendance" | "teams">>({});
+  const [idsDraft, setIdsDraft] = useState<Record<string, string>>({});
+  const [idsNote, setIdsNote] = useState<Record<string, string>>({});
+  const [pickCollege, setPickCollege] = useState<Record<string, string>>({});
   const [arrived, setArrived] = useState<Record<string, "all" | "waiting" | "present">>({});
   const [accView, setAccView] = useState<"board" | "table" | null>(null); // Hospitality starts on the board, Tech on the table
   const [present, setPresent] = useState<Record<string, Record<string, boolean>>>({});
@@ -1227,7 +1230,7 @@ export default function AdminDashboard() {
                             })()}
                           </>}
 
-                          {s.registered.length > 0 && <div className="ra-ev-people">
+                          {tab !== "teams" && s.registered.length > 0 && <div className="ra-ev-people">
                             {teams.map(t => {
                               const members = t.members.filter(showP);
                               const ids = t.members.map(p => p._id), all = ids.length > 0 && ids.every(x => here[x]);
@@ -1240,9 +1243,7 @@ export default function AdminDashboard() {
                                 </div>
                                 <ul className="ra-pcards">{members.map(p => person(p,
                                   tab === "attendance" ? presentBtn(p)
-                                  : tab === "teams" ? <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove from team</button>
                                   : null))}</ul>
-                                {tab === "teams" && t.requests.length > 0 && <p className="ra-muted">Asked to join: {t.requests.map(p => p.fullName).join(", ")}</p>}
                               </section>;
                             })}
                             {(() => {
@@ -1252,21 +1253,94 @@ export default function AdminDashboard() {
                                 <div className="ra-team-head"><strong>{canTeam ? (pairing ? "Solo, to pair into teams" : "Without a team") : "Participants"}</strong><span className="ra-badge">{list.length}</span></div>
                                 <ul className="ra-pcards">{list.map(p => person(p,
                                   tab === "attendance" ? presentBtn(p)
-                                  : tab === "teams" ? <label className={`ra-team-pick${picked.includes(p._id) ? " is-on" : ""}`}><input type="checkbox" checked={picked.includes(p._id)} onChange={() => togglePick(p._id)} /> Select for a team</label>
                                   : null))}</ul>
                               </section>;
                             })()}
                             {!teams.length && !solos.length && <p className="ra-muted">Nobody matches “{evQuery[id]}”.</p>}
-                            {tab === "teams" && !s.solo.length && <p className="ra-muted">Everyone is in a team.</p>}
-                            {tab === "teams" && picked.length > 0 && <div className="ra-team-bar">
-                              <span><b>{picked.length}</b> selected</span>
-                              <input value={nameDraft} maxLength={100} placeholder="Team name (new, or an existing team)" list={`teams-${id}`} onChange={e => setTeamNameDraft(t => ({ ...t, [id]: e.target.value }))} />
-                              <datalist id={`teams-${id}`}>{s.teams.map(t => <option key={t.name} value={t.name} />)}</datalist>
-                              <button type="button" disabled={teamWorking || !nameDraft.trim()} onClick={() => void makeTeam(id)}>{teamWorking ? "Saving…" : target ? `Add to "${target.name}"` : "Make team"}</button>
-                              <button type="button" className="ra-link-button" onClick={() => setTeamPick(tp => ({ ...tp, [id]: [] }))}>Clear</button>
-                              {target && <small className="ra-muted">{target.members.length} + {picked.length} = {target.members.length + picked.length} members (limit {rules[id]?.max})</small>}
-                            </div>}
                           </div>}
+                          {tab === "teams" && (() => {
+                            const max = rules[id]?.max || 0;
+                            const colleges = Array.from(s.solo.reduce((m, p) => m.set(p.college || "—", (m.get(p.college || "—") || 0) + 1), new Map<string, number>())).sort((a, b) => b[1] - a[1]);
+                            const col = pickCollege[id] || "";
+                            const shown = solos.filter(p => !col || (p.college || "—") === col);
+                            const pickedP = picked.map(pid => s.solo.find(p => p._id === pid)!).filter(Boolean);
+                            const rest = shown.filter(p => !picked.includes(p._id));
+                            const pickByIds = () => {
+                              const tokens = (idsDraft[id] || "").split(/[\s,;]+/).map(t => t.trim().toLowerCase()).filter(Boolean);
+                              if (!tokens.length) return;
+                              const found: string[] = [], inTeam: string[] = [], missing: string[] = [];
+                              for (const t of tokens) {
+                                const solo = s.solo.find(p => p.registrationId?.toLowerCase() === t);
+                                if (solo) { found.push(solo._id); continue; }
+                                const tm = s.teams.find(tt => tt.members.some(p => p.registrationId?.toLowerCase() === t));
+                                (tm ? inTeam : missing).push(tm ? `${t.toUpperCase()} (in ${tm.name})` : t.toUpperCase());
+                              }
+                              setTeamPick(tp => ({ ...tp, [id]: Array.from(new Set([...(tp[id] || []), ...found])) }));
+                              setIdsNote(n => ({ ...n, [id]: [found.length ? `Selected ${found.length}.` : "", inTeam.length ? `Already in a team: ${inTeam.join(", ")}.` : "", missing.length ? `Not registered for this event: ${missing.join(", ")}.` : ""].filter(Boolean).join(" ") }));
+                              setIdsDraft(d => ({ ...d, [id]: "" }));
+                            };
+                            const row = (p: Participant) => {
+                              const on = picked.includes(p._id);
+                              return <li key={p._id}><label className={`ra-pick-row${on ? " is-on" : ""}`}>
+                                <input type="checkbox" checked={on} onChange={() => togglePick(p._id)} />
+                                <strong>{p.fullName}</strong>
+                                <span className="ra-pick-id">{p.registrationId || "No ID"}</span>
+                                <span className="ra-muted ra-pick-col">{p.college}</span>
+                                {!paid(p) && <span className="ra-badge">Unpaid</span>}
+                              </label></li>;
+                            };
+                            return <div className="ra-ev-people">
+                              <section className="ra-team-card ra-pick-ids">
+                                <div className="ra-team-head"><strong>Fastest: type their login IDs</strong></div>
+                                <p className="ra-muted">Ask the students for their login IDs (e.g. GV1-1023) and type or paste them all here, separated by spaces or commas.</p>
+                                <div className="ra-pick-ids-row">
+                                  <input value={idsDraft[id] || ""} placeholder="e.g. GV1-1023, GV1-1188, GV1-1201" onChange={e => setIdsDraft(d => ({ ...d, [id]: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); pickByIds(); } }} />
+                                  <button type="button" className="ra-primary" onClick={pickByIds}>Select these</button>
+                                </div>
+                                {idsNote[id] && <p className="ra-tip">{idsNote[id]}</p>}
+                              </section>
+
+                              {s.solo.length > 0 && <section className="ra-team-card ra-solo-card">
+                                <div className="ra-team-head">
+                                  <strong>{pairing ? "Solo, to pair into teams" : "Without a team"}</strong>
+                                  <span className="ra-badge">{shown.length}{shown.length !== s.solo.length ? ` of ${s.solo.length}` : ""}</span>
+                                </div>
+                                <div className="ra-pick-filters">
+                                  <label>College<select value={col} onChange={e => setPickCollege(c => ({ ...c, [id]: e.target.value }))}>
+                                    <option value="">All colleges</option>
+                                    {colleges.map(([c, n]) => <option key={c} value={c}>{c} ({n})</option>)}
+                                  </select></label>
+                                  {max > 0 && rest.length > 0 && rest.length + picked.length <= max && <button type="button" onClick={() => setTeamPick(tp => ({ ...tp, [id]: [...picked, ...rest.map(p => p._id)] }))}>Select all {rest.length} shown</button>}
+                                </div>
+                                <p className="ra-muted">Tip: search or pick a college to narrow the list — students from the same college usually team up. Tap anywhere on a row to select it.</p>
+                                {pickedP.length > 0 && <><div className="ra-section-title">Selected</div><ul className="ra-pick-list">{pickedP.map(row)}</ul></>}
+                                {rest.length > 0 && pickedP.length > 0 && <div className="ra-section-title">Everyone else</div>}
+                                <ul className="ra-pick-list">{rest.map(row)}</ul>
+                                {!shown.length && <p className="ra-muted">Nobody matches.</p>}
+                              </section>}
+                              {!s.solo.length && <p className="ra-muted">Everyone is in a team.</p>}
+
+                              {s.teams.length > 0 && <details className="ra-team-card ra-teams-existing" open={!!q && teams.length > 0 && teams.length <= 5}>
+                                <summary><strong>Existing teams</strong> <span className="ra-badge">{q ? `${teams.length} match` : s.teams.length}</span> <span className="ra-muted">— tap to see members or remove someone</span></summary>
+                                {teams.map(t => <div key={t.name} className="ra-team-mini">
+                                  <div className="ra-team-head"><strong>{t.name}</strong><span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? ` of ${t.size}` : ""}</span>
+                                    <button type="button" className="ra-link-button" onClick={() => setTeamNameDraft(d => ({ ...d, [id]: t.name }))}>Add selected here</button></div>
+                                  <ul className="ra-team-mini-list">{t.members.map(p => <li key={p._id}><span>{p.fullName} <span className="ra-muted">{p.registrationId}</span></span>
+                                    <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove</button></li>)}</ul>
+                                  {t.requests.length > 0 && <p className="ra-muted">Asked to join: {t.requests.map(p => p.fullName).join(", ")}</p>}
+                                </div>)}
+                              </details>}
+
+                              {picked.length > 0 && <div className="ra-team-bar">
+                                <div className="ra-team-chips">{pickedP.map(p => <button type="button" key={p._id} className="ra-chip-x" title="Remove from selection" onClick={() => togglePick(p._id)}>{p.fullName.split(" ")[0]} ×</button>)}</div>
+                                <input value={nameDraft} maxLength={100} placeholder="Team name (new, or an existing team)" list={`teams-${id}`} onChange={e => setTeamNameDraft(t => ({ ...t, [id]: e.target.value }))} />
+                                <datalist id={`teams-${id}`}>{s.teams.map(t => <option key={t.name} value={t.name} />)}</datalist>
+                                <button type="button" disabled={teamWorking || !nameDraft.trim()} onClick={() => void makeTeam(id)}>{teamWorking ? "Saving…" : target ? `Add ${picked.length} to "${target.name}"` : `Make team of ${picked.length}`}</button>
+                                <button type="button" className="ra-link-button" onClick={() => setTeamPick(tp => ({ ...tp, [id]: [] }))}>Clear</button>
+                                {(target ? target.members.length + picked.length : picked.length) > max && max > 0 && <small className="ra-warn">Over the limit of {max} members</small>}
+                              </div>}
+                            </div>;
+                          })()}
                         </>;
                       })()}
                     </details>
