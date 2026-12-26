@@ -685,3 +685,87 @@ body:has(.reg-paper) {
 .ra-whoami { padding: 6px 10px; border-radius: 3px; background: rgba(92, 225, 230, .12); box-shadow: 0 0 0 1px rgba(92, 225, 230, .35) inset; font: 600 12px/1.2 'Poppins', sans-serif; }
 .ra-role-help { align-self: end; margin: 0 0 10px; }
 .ra-bulk-log { margin: 8px 0 0; padding-left: 18px; font: 500 13px/1.6 "Poppins", sans-serif; }
+
+/* ---------- Easier admin views: event page, room board, OC today, phone layout ---------- */
+.ra-tip { margin: 6px 0 10px; padding: 8px 12px; border-radius: 3px; background: #f3f7fc; box-shadow: inset 3px 0 0 #6b93cf; color: #3b4a5e; font-size: .9rem; line-height: 1.45; }
+.ra-section-title { margin: 18px 0 6px; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: #5b6b80; }
+.ra-today dd { font-size: 1.9rem; }
+.ra-controls > summary { padding: 4px 0; color: #355d99; }
+.ra-controls[open] > summary { margin-bottom: 8px; }
+
+/* event page */
+.ra-ev-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important; margin: 10px 0 !important; }
+.ra-ev-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; position: sticky; top: 0; z-index: 3; padding: 10px 0; background: #fff; }
+.ra-ev-tools label { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; min-width: 220px; }
+.ra-ev-people { display: grid; gap: 12px; padding-bottom: 70px; }
+.ra-team-card { padding: 10px 12px; border-radius: 3px; background: #fafcff; box-shadow: 0 0 0 1px #e3e9f1, 0 2px 6px rgba(20, 40, 70, .05); }
+.ra-solo-card { background: #fffdf8; box-shadow: 0 0 0 1px #f0e4cc; }
+.ra-team-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ra-team-head strong { font-size: 1.05rem; }
+.ra-team-head .ra-present { margin-left: auto; }
+.ra-pcards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ra-pcard { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 12px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px #e3e9f1; transition: box-shadow .2s, background .2s; }
+.ra-pcard.is-present { background: #f0faf4; box-shadow: 0 0 0 1px #9ed8b5; }
+.ra-pcard-main { flex: 1 1 240px; display: grid; gap: 2px; min-width: 0; }
+.ra-pcard-main .ra-muted { font-size: .88rem; }
+.ra-pcard-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .9rem; }
+.ra-pcard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.registration-admin .ra-present { min-height: 40px; padding: 8px 14px; border-radius: 3px; font-weight: 700; border-color: #2f7d4f; color: #1f6a40; }
+.registration-admin .ra-present.is-on { background: #1f8a4c; border-color: #1f8a4c; color: #fff; }
+.ra-team-pick { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px #c9d3df; cursor: pointer; font-weight: 600; font-size: .9rem; }
+.ra-team-pick.is-on { background: #eef3fa; box-shadow: inset 0 0 0 2px #355d99; }
+.ra-team-bar { position: sticky; bottom: 10px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 3px; background: #182230; color: #fff; box-shadow: 0 10px 30px rgba(10, 20, 40, .35); }
+.ra-team-bar input { flex: 1 1 200px; min-width: 0; color: #182230; }
+.registration-admin .ra-team-bar button { background: #fff; color: #182230; border-color: #fff; font-weight: 700; }
+.registration-admin .ra-team-bar .ra-link-button { background: none; color: #cfe0ff; border: 0; }
+.ra-team-bar small { color: #c8d3e2; }
+
+/* room board */
+.ra-seg { display: inline-flex; gap: 0; }
+.registration-admin .ra-seg button { border-radius: 0; }
+.registration-admin .ra-seg button:first-child { border-radius: 3px 0 0 3px; }
+.registration-admin .ra-seg button:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; }
+.ra-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; margin-top: 10px; }
+.ra-board-col { padding: 10px; border-radius: 3px; background: #f7f9fc; box-shadow: 0 0 0 1px #e3e9f1; }
+.ra-board-col h3 { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; font-size: 1rem; }
+.ra-board-col.is-pending { box-shadow: 0 0 0 1px #f0d49a; background: #fffaf0; }
+.ra-board-col.is-allotted { box-shadow: 0 0 0 1px #b9e2c8; background: #f4fbf6; }
+.ra-board-col .ra-tip { font-size: .82rem; }
+.ra-acc-card { flex-direction: column; align-items: stretch; }
+.ra-acc-card .ra-pcard-main { flex: none; }
+.ra-acc-do { display: grid; gap: 8px; }
+.ra-acc-do .ra-room { width: 100%; min-height: 40px; }
+.registration-admin .ra-primary { background: #234f97; border-color: #234f97; color: #fff; font-weight: 700; }
+.ra-acc-card.is-found { box-shadow: 0 0 0 3px #6b93cf; }
+
+/* participants: payment chips */
+.ra-chiprow { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.registration-admin .ra-chiprow button { border-radius: 3px; font-weight: 600; }
+.ra-chiprow button span { margin-left: 4px; color: #5b6b80; font-weight: 500; }
+
+/* ---------- phones: bigger touch targets, one column, less sideways scrolling ---------- */
+@media (max-width: 1100px) { .ra-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .registration-admin { padding: 12px; }
+  .registration-admin-header > div { gap: 8px; }
+  .registration-admin button, .registration-admin input, .registration-admin select { min-height: 42px; font-size: 16px; }
+  .registration-admin-nav { position: sticky; top: 0; z-index: 5; flex-wrap: nowrap; overflow-x: auto; width: 100%; margin: 8px 0; padding: 8px 0; background: #fff; box-shadow: 0 6px 12px -8px rgba(20, 40, 70, .25); scrollbar-width: none; }
+  .registration-admin-nav::-webkit-scrollbar { display: none; }
+  .registration-admin-nav button { flex: none; }
+  .ra-board { grid-template-columns: 1fr; }
+  .ra-ev-tools { top: 58px; }
+  .ra-ev-tools label { min-width: 0; flex: 1 1 100%; }
+  .ra-ev-tools button { flex: 1 1 auto; }
+  .ra-pcard-actions { width: 100%; }
+  .ra-pcard-actions > button, .ra-pcard-actions > label { flex: 1 1 auto; justify-content: center; }
+  .ra-team-head .ra-present { margin-left: 0; width: 100%; }
+  .ra-filters { gap: 8px; }
+  .ra-filters > label, .ra-filters > button { flex: 1 1 100%; }
+  .ra-filters > label:has(select) { flex: 1 1 40%; }
+  .ra-people td, .ra-people th { overflow-wrap: normal; word-break: normal; }
+  .ra-people td:first-child { min-width: 110px; }
+  .ra-people th:nth-child(4), .ra-people td:nth-child(4), .ra-people th:nth-child(7), .ra-people td:nth-child(7),
+  .ra-people th:nth-child(8), .ra-people td:nth-child(8), .ra-people th:nth-child(9), .ra-people td:nth-child(9),
+  .ra-people th:nth-child(10), .ra-people td:nth-child(10) { display: none; }
+  .ra-whoami { order: -1; width: 100%; }
+}
