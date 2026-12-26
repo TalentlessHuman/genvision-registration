@@ -489,3 +489,22 @@ export const listAdminUsers = async (): Promise<AdminUser[]> => (await adminUser
 export const createAdminUser = async (body: unknown): Promise<AdminUser> => (await adminUserRequest("POST", "", body)).user;
 export const updateAdminUser = async (id: string, body: unknown): Promise<AdminUser> => (await adminUserRequest("PATCH", `/${encodeURIComponent(id)}`, body)).user;
 export const deleteAdminUser = async (id: string): Promise<void> => { await adminUserRequest("DELETE", `/${encodeURIComponent(id)}`); };
+
+// ---------- Event-day check-in ----------
+export type Attendance = { participantId: string; by: string; at: string };
+export async function attendanceRequest(method: "GET" | "PUT", eventId: string, body?: unknown): Promise<{ present: Attendance[] }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/attendance${method === "GET" ? `?eventId=${encodeURIComponent(eventId)}` : ""}`, {
+      method, headers: { "Content-Type": "application/json", "x-bridge-secret": secret },
+      ...(body !== undefined && { body: JSON.stringify(body) }), cache: "no-store", signal: AbortSignal.timeout(60000)
+    });
+  } catch {
+    throw new BridgeError("Couldn't reach the main Genvision server. Try again in a minute.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) throw new BridgeError(data.message || "Check-in failed.", response.status === 401 ? 502 : response.status);
+  return data;
+}
