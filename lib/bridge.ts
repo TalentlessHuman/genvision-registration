@@ -65,6 +65,8 @@ export type Participant = {
   accommodation?: Accommodation;
   collegeId?: { type: string } | null;
   payment?: PaymentInfo;
+  // extra room bought for ₹650 + charges (Jan 2027)
+  extraRoom?: { status: "created" | "paid" | "declined"; amount?: number | null; paymentId?: string; paidAt?: string | null; receipt?: string; declinedAt?: string | null } | null;
   eventTeams?: { eventId: string; teamName: string; teamKey?: string; teamSize?: number; role?: string; status?: string }[];
   eventAnswers?: { eventId: string; answers: { question: string; answer: string }[]; submittedAt?: string }[];
 };
