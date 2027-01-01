@@ -800,3 +800,4 @@ body:has(.reg-paper) {
   .ra-pick-row .ra-pick-id { grid-column: 2; grid-row: 2; }
   .ra-pick-row .ra-pick-col { grid-column: 3 / 5; grid-row: 2; font-size: 12px; }
 }
+.ra-mail-only summary { cursor: pointer; padding: 6px 0; } .ra-mail-only textarea { width: 100%; margin-top: 6px; } .ra-mail-only p button { margin-left: 8px; }
