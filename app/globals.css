@@ -801,3 +801,10 @@ body:has(.reg-paper) {
   .ra-pick-row .ra-pick-col { grid-column: 3 / 5; grid-row: 2; font-size: 12px; }
 }
 .ra-mail-only summary { cursor: pointer; padding: 6px 0; } .ra-mail-only textarea { width: 100%; margin-top: 6px; } .ra-mail-only p button { margin-left: 8px; }
+/* Lab preferences tab (event panel) */
+.ra-prefs-h { margin: 18px 0 6px; font-size: .95rem; }
+.registration-admin .ra-prefs-people td { font-size: .84rem; min-width: 120px; }
+.registration-admin .ra-prefs-people td:first-child { min-width: 180px; }
+.ra-prefs-people details summary { cursor: pointer; white-space: nowrap; color: #2457d6; }
+.ra-prefs-people details ol { margin: 6px 0 0; padding-left: 20px; font-size: .8rem; }
+.registration-admin .ra-prefs-demand td:nth-child(n+3) { white-space: nowrap; }
