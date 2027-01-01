@@ -1307,52 +1307,61 @@ export default function AdminDashboard() {
 
                           {tab === "students" && <>
                             {(() => {
-                              const subs = s.registered.map(p => ({ p, a: answersFor(p, id) })).filter(x => x.a?.answers?.length);
+                              const subs = s.registered.map(p => { const a0 = answersFor(p, id); return { p, a: a0 ? { ...a0, answers: a0.answers.filter(x => x.question !== LAB_PREFS_Q) } : a0 }; }).filter(x => x.a?.answers?.length);
                               if (!subs.length) return null;
+                              const first = subs[0].a!.answers[0]?.question || "Answer";
                               return (
                                 <div className="ra-subs">
                                   <h4>Submissions <span className="ra-muted">({subs.length})</span></h4>
-                                  {subs.map(({ p, a }) => (
-                                    <details key={p._id} className="ra-sub">
-                                      <summary><strong>{p.fullName}</strong><span className="ra-muted">{p.registrationId || ""} · {p.college}</span>
-                                        <span className="ra-sub-first">{a!.answers[0]?.answer}</span></summary>
-                                      <dl>{a!.answers.map((x, i) => <div key={i}><dt>{x.question}</dt><dd>{x.answer || "—"}</dd></div>)}</dl>
-                                      {a!.submittedAt && <p className="ra-muted">Submitted {day(a!.submittedAt)}, {clock(a!.submittedAt)}</p>}
-                                    </details>
-                                  ))}
+                                  <div className="ra-table-wrap"><table className="ra-table ra-ev-table">
+                                    <thead><tr><th>Student</th><th>College</th><th>{first}</th><th>Submitted</th><th>All answers</th></tr></thead>
+                                    <tbody>{subs.filter(({ p }) => hit(p)).map(({ p, a }) => <tr key={p._id}>
+                                      <td><strong>{p.fullName}</strong><span className="ra-id">{p.registrationId || ""}</span></td>
+                                      <td className="ra-muted">{p.college}</td>
+                                      <td className="ra-clip">{a!.answers[0]?.answer || "—"}</td>
+                                      <td className="ra-nowrap ra-muted">{a!.submittedAt ? `${day(a!.submittedAt)}, ${clock(a!.submittedAt)}` : ""}</td>
+                                      <td><details className="ra-sub"><summary>View</summary><dl>{a!.answers.map((x, i) => <div key={i}><dt>{x.question}</dt><dd>{x.answer || "—"}</dd></div>)}</dl></details></td>
+                                    </tr>)}</tbody>
+                                  </table></div>
                                 </div>
                               );
                             })()}
                           </>}
 
-                          {tab !== "teams" && s.registered.length > 0 && <div className="ra-ev-people">
-                            {teams.map(t => {
-                              const members = t.members.filter(showP);
-                              const ids = t.members.map(p => p._id), all = ids.length > 0 && ids.every(x => here[x]);
-                              if (tab === "attendance" && !members.length) return null;
-                              return <section key={t.name} className="ra-team-card">
-                                <div className="ra-team-head">
-                                  <strong>{t.name}</strong>
-                                  <span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? ` of ${t.size}` : ""} members</span>
-                                  {tab === "attendance" && <button type="button" className={`ra-present${all ? " is-on" : ""}`} onClick={() => void markPresent(id, ids, !all)}>{all ? "✓ Team checked in" : "Check in team"}</button>}
-                                </div>
-                                <ul className="ra-pcards">{members.map(p => person(p,
-                                  tab === "attendance" ? presentBtn(p)
-                                  : null))}</ul>
-                              </section>;
-                            })}
-                            {(() => {
-                              const list = solos.filter(showP);
-                              if (!list.length) return null;
-                              return <section className="ra-team-card ra-solo-card">
-                                <div className="ra-team-head"><strong>{canTeam ? (pairing ? "Solo, to pair into teams" : "Without a team") : "Participants"}</strong><span className="ra-badge">{list.length}</span></div>
-                                <ul className="ra-pcards">{list.map(p => person(p,
-                                  tab === "attendance" ? presentBtn(p)
-                                  : null))}</ul>
-                              </section>;
-                            })()}
-                            {!teams.length && !solos.length && <p className="ra-muted">Nobody matches “{evQuery[id]}”.</p>}
-                          </div>}
+                          {(tab === "students" || tab === "attendance") && s.registered.length > 0 && (() => {
+                            const att = tab === "attendance";
+                            const cols = 5 + (att ? 1 : 0);
+                            const groups = [
+                              ...teams.map(t => ({ key: `t-${t.name}`, team: t, title: t.name, list: t.members.filter(showP) })),
+                              { key: "solo", team: null as null | typeof teams[number], title: canTeam ? (pairing ? "Solo, to pair into teams" : "Without a team") : "", list: solos.filter(showP) }
+                            ].filter(g => g.list.length);
+                            let n = 0;
+                            return <div className="ra-table-wrap ra-ev-people"><table className="ra-table ra-ev-table">
+                              <thead><tr><th>#</th><th>Student</th><th>College</th><th>Phone</th><th>{att ? "Status" : "Payment"}</th>{att && <th>Check in</th>}</tr></thead>
+                              {groups.map(g => {
+                                const ids = g.team ? g.team.members.map(p => p._id) : [];
+                                const all = ids.length > 0 && ids.every(x => here[x]);
+                                return <tbody key={g.key}>
+                                  {g.title && <tr className="ra-group-row"><td colSpan={cols}>
+                                    <strong>{g.title}</strong>
+                                    <span className={`ra-badge ${g.team && g.team.size && g.team.members.length >= g.team.size ? "ok" : ""}`}>{g.team ? `${g.team.members.length}${g.team.size ? ` of ${g.team.size}` : ""} members` : g.list.length}</span>
+                                    {att && g.team && <button type="button" className={`ra-present${all ? " is-on" : ""}`} onClick={() => void markPresent(id, ids, !all)}>{all ? "✓ Team checked in" : "Check in team"}</button>}
+                                  </td></tr>}
+                                  {g.list.map(p => <tr key={p._id} className={att && here[p._id] ? "is-present" : ""}>
+                                    <td className="ra-muted">{++n}</td>
+                                    <td><strong>{p.fullName}</strong><span className="ra-id">{p.registrationId || "No ID"}</span></td>
+                                    <td className="ra-muted">{p.college}</td>
+                                    <td className="ra-nowrap">{p.mobile ? <a href={`tel:${p.mobile}`}>{p.mobile}</a> : "—"}</td>
+                                    <td>{att ? <span className={`ra-badge ${here[p._id] ? "ok" : ""}`}>{here[p._id] ? "Present" : "Not yet"}</span>
+                                      : <><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>{here[p._id] && <span className="ra-badge ok">Present</span>}</>}</td>
+                                    {att && <td>{presentBtn(p)}</td>}
+                                  </tr>)}
+                                </tbody>;
+                              })}
+                            </table>
+                            {!groups.length && <p className="ra-muted">Nobody matches{evQuery[id] ? ` “${evQuery[id]}”` : ""}.</p>}
+                            </div>;
+                          })()}
                           {tab === "teams" && (() => {
                             const max = rules[id]?.max || 0;
                             const colleges = Array.from(s.solo.reduce((m, p) => m.set(p.college || "—", (m.get(p.college || "—") || 0) + 1), new Map<string, number>())).sort((a, b) => b[1] - a[1]);
@@ -1376,14 +1385,17 @@ export default function AdminDashboard() {
                             };
                             const row = (p: Participant) => {
                               const on = picked.includes(p._id);
-                              return <li key={p._id}><label className={`ra-pick-row${on ? " is-on" : ""}`}>
-                                <input type="checkbox" checked={on} onChange={() => togglePick(p._id)} />
-                                <strong>{p.fullName}</strong>
-                                <span className="ra-pick-id">{p.registrationId || "No ID"}</span>
-                                <span className="ra-muted ra-pick-col">{p.college}</span>
-                                {!paid(p) && <span className="ra-badge">Unpaid</span>}
-                              </label></li>;
+                              return <tr key={p._id} className={`ra-pick-tr${on ? " is-on" : ""}`} onClick={() => togglePick(p._id)}>
+                                <td><input type="checkbox" checked={on} aria-label={`Select ${p.fullName}`} onClick={e => e.stopPropagation()} onChange={() => togglePick(p._id)} /></td>
+                                <td><strong>{p.fullName}</strong></td>
+                                <td className="ra-nowrap">{p.registrationId || "No ID"}</td>
+                                <td className="ra-muted">{p.college}</td>
+                                <td>{paid(p) ? <span className="ra-badge ok">Paid</span> : <span className="ra-badge">Unpaid</span>}</td>
+                              </tr>;
                             };
+                            const pickTable = (list: Participant[]) => <div className="ra-table-wrap"><table className="ra-table ra-ev-table ra-pick-table">
+                              <thead><tr><th aria-label="Select"></th><th>Student</th><th>Login ID</th><th>College</th><th>Payment</th></tr></thead>
+                              <tbody>{list.map(row)}</tbody></table></div>;
                             return <div className="ra-ev-people">
                               <section className="ra-team-card ra-pick-ids">
                                 <div className="ra-team-head"><strong>Fastest: type their login IDs</strong></div>
@@ -1408,22 +1420,25 @@ export default function AdminDashboard() {
                                   {max > 0 && rest.length > 0 && rest.length + picked.length <= max && <button type="button" onClick={() => setTeamPick(tp => ({ ...tp, [id]: [...picked, ...rest.map(p => p._id)] }))}>Select all {rest.length} shown</button>}
                                 </div>
                                 <p className="ra-muted">Tip: search or pick a college to narrow the list — students from the same college usually team up. Tap anywhere on a row to select it.</p>
-                                {pickedP.length > 0 && <><div className="ra-section-title">Selected</div><ul className="ra-pick-list">{pickedP.map(row)}</ul></>}
+                                {pickedP.length > 0 && <><div className="ra-section-title">Selected</div>{pickTable(pickedP)}</>}
                                 {rest.length > 0 && pickedP.length > 0 && <div className="ra-section-title">Everyone else</div>}
-                                <ul className="ra-pick-list">{rest.map(row)}</ul>
+                                {rest.length > 0 && pickTable(rest)}
                                 {!shown.length && <p className="ra-muted">Nobody matches.</p>}
                               </section>}
                               {!s.solo.length && <p className="ra-muted">Everyone is in a team.</p>}
 
                               {s.teams.length > 0 && <details className="ra-team-card ra-teams-existing" open={!!q && teams.length > 0 && teams.length <= 5}>
                                 <summary><strong>Existing teams</strong> <span className="ra-badge">{q ? `${teams.length} match` : s.teams.length}</span> <span className="ra-muted">— tap to see members or remove someone</span></summary>
-                                {teams.map(t => <div key={t.name} className="ra-team-mini">
-                                  <div className="ra-team-head"><strong>{t.name}</strong><span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? ` of ${t.size}` : ""}</span>
-                                    <button type="button" className="ra-link-button" onClick={() => setTeamNameDraft(d => ({ ...d, [id]: t.name }))}>Add selected here</button></div>
-                                  <ul className="ra-team-mini-list">{t.members.map(p => <li key={p._id}><span>{p.fullName} <span className="ra-muted">{p.registrationId}</span></span>
-                                    <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove</button></li>)}</ul>
-                                  {t.requests.length > 0 && <p className="ra-muted">Asked to join: {t.requests.map(p => p.fullName).join(", ")}</p>}
-                                </div>)}
+                                <div className="ra-table-wrap"><table className="ra-table ra-ev-table">
+                                  <thead><tr><th>Team</th><th>Size</th><th>Members</th><th></th></tr></thead>
+                                  <tbody>{teams.map(t => <tr key={t.name}>
+                                    <td><strong>{t.name}</strong>{t.requests.length > 0 && <span className="ra-id">Asked to join: {t.requests.map(p => p.fullName).join(", ")}</span>}</td>
+                                    <td><span className={`ra-badge ${t.size && t.members.length >= t.size ? "ok" : ""}`}>{t.members.length}{t.size ? ` of ${t.size}` : ""}</span></td>
+                                    <td><ul className="ra-team-mini-list">{t.members.map(p => <li key={p._id}><span>{p.fullName} <span className="ra-muted">{p.registrationId}</span></span>
+                                      <button type="button" className="ra-team-remove" disabled={teamWorking} onClick={() => void removeFromTeam(id, p, t.name)}>Remove</button></li>)}</ul></td>
+                                    <td><button type="button" className="ra-link-button" onClick={() => setTeamNameDraft(d => ({ ...d, [id]: t.name }))}>Add selected here</button></td>
+                                  </tr>)}</tbody>
+                                </table></div>
                               </details>}
 
                               {picked.length > 0 && <div className="ra-team-bar">
