@@ -825,3 +825,9 @@ body:has(.reg-paper) {
 .ra-ev-table .ra-sub dl { min-width: 260px; max-width: 520px; }
 .ra-ev-table .ra-team-mini-list { margin: 0; padding: 0; list-style: none; }
 .ra-ev-table .ra-team-mini-list li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+
+.ra-roompay{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;background:var(--ra-soft,rgba(127,127,127,.08));border-radius:3px}
+.ra-roompay button{border-radius:3px}
+.ra-roompay button b{margin-left:4px}
+.ra-roompay button[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:-2px}
+.ra-roompay .ra-muted{flex-basis:100%}
