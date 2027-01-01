@@ -808,3 +808,20 @@ body:has(.reg-paper) {
 .ra-prefs-people details summary { cursor: pointer; white-space: nowrap; color: #2457d6; }
 .ra-prefs-people details ol { margin: 6px 0 0; padding-left: 20px; font-size: .8rem; }
 .registration-admin .ra-prefs-demand td:nth-child(n+3) { white-space: nowrap; }
+/* Event admin tables */
+.registration-admin .ra-ev-table td { padding: 8px 10px; }
+.registration-admin .ra-ev-table thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.ra-ev-table .ra-id { display: block; font-size: .78rem; color: #5a6678; margin-top: 2px; }
+.ra-ev-table .ra-nowrap { white-space: nowrap; }
+.ra-ev-table .ra-clip { max-width: 320px; }
+.ra-ev-table .ra-group-row td { background: #f3f6fa; padding: 7px 10px; }
+.ra-ev-table .ra-group-row td > * { margin-right: 10px; vertical-align: middle; }
+.ra-ev-table tr.is-present td { background: #eefaf2; }
+.ra-pick-table tr.ra-pick-tr { cursor: pointer; }
+.ra-pick-table tr.ra-pick-tr:hover td { background: #f5f8ff; }
+.ra-pick-table tr.ra-pick-tr.is-on td { background: #e8f0ff; }
+.ra-pick-table td:first-child, .ra-pick-table th:first-child { width: 34px; }
+.ra-ev-table .ra-sub summary { cursor: pointer; color: #2457d6; }
+.ra-ev-table .ra-sub dl { min-width: 260px; max-width: 520px; }
+.ra-ev-table .ra-team-mini-list { margin: 0; padding: 0; list-style: none; }
+.ra-ev-table .ra-team-mini-list li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
