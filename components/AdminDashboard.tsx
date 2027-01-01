@@ -64,7 +64,8 @@ export default function AdminDashboard() {
   const [payNotes, setPayNotes] = useState<Record<string, { text: string; ok: boolean }>>({});
   // Event page: search box and event-day check-in (participant IDs marked present), per event
   const [evQuery, setEvQuery] = useState<Record<string, string>>({});
-  const [evTab, setEvTab] = useState<Record<string, "students" | "attendance" | "teams">>({});
+  const [evTab, setEvTab] = useState<Record<string, "students" | "attendance" | "teams" | "prefs">>({});
+  const [prefsShow, setPrefsShow] = useState<Record<string, "all" | "ranked" | "missing">>({});
   const [idsDraft, setIdsDraft] = useState<Record<string, string>>({});
   const [idsNote, setIdsNote] = useState<Record<string, string>>({});
   const [pickCollege, setPickCollege] = useState<Record<string, string>>({});
@@ -664,6 +665,39 @@ export default function AdminDashboard() {
     College: p.college, Payment: paymentLabel(p), Status: accLabel(accStatus(p)), "Hostel / room": p.accommodation?.location || ""
   })), "Accommodation", "genvision-accommodation.xlsx");
 
+  // Lab visit: each student's ranking is saved as the answer "Lab preferences (1 = most wanted)", like "1) Lab A | 2) Lab B".
+  const LAB_PREFS_Q = "Lab preferences (1 = most wanted)";
+  const labRanking = (p: Participant, id: string) => {
+    const text = answersFor(p, id)?.answers.find(a => a.question === LAB_PREFS_Q)?.answer || "";
+    return text ? text.split(" | ").map(x => x.replace(/^\d+\)\s*/, "").trim()).filter(Boolean) : [];
+  };
+  const labPrefs = (id: string) => {
+    const people = eventSummary(id).registered.map(p => ({ p, rank: labRanking(p, id), at: answersFor(p, id)?.submittedAt }));
+    const labs = new Map<string, { first: number; top4: number; sum: number; n: number }>();
+    people.forEach(({ rank }) => rank.forEach((lab, i) => {
+      const row = labs.get(lab) || { first: 0, top4: 0, sum: 0, n: 0 };
+      if (i === 0) row.first += 1;
+      if (i < 4) row.top4 += 1;
+      row.sum += i + 1; row.n += 1;
+      labs.set(lab, row);
+    }));
+    const demand = Array.from(labs.entries()).map(([lab, r]) => ({ lab, ...r, avg: r.n ? r.sum / r.n : 0 }))
+      .sort((a, b) => b.top4 - a.top4 || b.first - a.first || a.avg - b.avg);
+    return { people, demand, ranked: people.filter(x => x.rank.length).length };
+  };
+  const exportLabPrefs = (id: string) => {
+    const { people, demand } = labPrefs(id);
+    const most = Math.max(0, ...people.map(x => x.rank.length));
+    const rows = people.map(({ p, rank, at }) => ({
+      Name: p.fullName, "Login ID": p.registrationId || "", Email: p.email, Phone: p.mobile, College: p.college,
+      Ranked: rank.length ? "Yes" : "No",
+      ...Object.fromEntries(Array.from({ length: most }, (_, i) => [`Choice ${i + 1}`, rank[i] || ""])),
+      "Saved on": at && rank.length ? `${day(at)}, ${clock(at)}` : ""
+    }));
+    const labRows = demand.map(d => ({ Lab: d.lab, "1st choice": d.first, "In top 4": d.top4, "Average rank": Number(d.avg.toFixed(1)) }));
+    void exportSheet(rows, "Lab preferences", "genvision-lab-preferences.xlsx").then(() => exportSheet(labRows, "Lab demand", "genvision-lab-demand.xlsx"));
+  };
+
   const exportEvent = (id: string) => {
     const { teams, solo } = eventSummary(id);
     // Sign-up answers (e.g. poster title, abstract) become extra columns, one per question.
@@ -1202,11 +1236,47 @@ export default function AdminDashboard() {
                         const presentBtn = (p: Participant) => <button type="button" className={`ra-present${here[p._id] ? " is-on" : ""}`} onClick={() => void markPresent(id, [p._id], !here[p._id])}>{here[p._id] ? "✓ Present" : "Mark present"}</button>;
                         const teams = s.teams.filter(t => t.members.some(p => hit(p, t.name)));
                         const solos = s.solo.filter(p => hit(p));
-                        const tabs: [typeof tab, string][] = [["students", `Students (${s.registered.length})`], ["attendance", `Attendance (${presentCount}/${s.registered.length})`], ...(canTeam ? [["teams", `Teams (${s.teams.length})`] as [typeof tab, string]] : [])];
+                        const tabs: [typeof tab, string][] = [["students", `Students (${s.registered.length})`], ["attendance", `Attendance (${presentCount}/${s.registered.length})`], ...(canTeam ? [["teams", `Teams (${s.teams.length})`] as [typeof tab, string]] : []),
+                          ...(s.registered.some(p => labRanking(p, id).length) ? [["prefs", `Lab preferences (${s.registered.filter(p => labRanking(p, id).length).length}/${s.registered.length})`] as [typeof tab, string]] : [])];
                         return <>
                           <div className="ra-subtabs" role="tablist">
                             {tabs.map(([key, label]) => <button type="button" role="tab" key={key} aria-pressed={tab === key} onClick={() => setEvTab(t => ({ ...t, [id]: key }))}>{label}</button>)}
                           </div>
+                          {tab === "prefs" && (() => {
+                            const { people, demand, ranked } = labPrefs(id);
+                            const show = prefsShow[id] || "all";
+                            const rows = people.filter(x => hit(x.p) && (show === "all" || (show === "ranked") === !!x.rank.length));
+                            return <div className="ra-prefs">
+                              <dl className="registration-admin-stats ra-ev-stats">
+                                <div><dt>Ranked</dt><dd className="ra-good">{ranked}</dd></div>
+                                <div><dt>Not ranked yet</dt><dd className={people.length - ranked ? "ra-warn" : ""}>{people.length - ranked}</dd></div>
+                                <div><dt>Registered</dt><dd>{people.length}</dd></div>
+                              </dl>
+                              <div className="ra-ev-tools">
+                                <label className="ra-grow">Find a student<input type="search" value={evQuery[id] || ""} onChange={e => setEvQuery(qq => ({ ...qq, [id]: e.target.value }))} placeholder="Name, login ID, college, phone" /></label>
+                                <div className="ra-seg" role="group" aria-label="Show">
+                                  {([["all", "Everyone"], ["ranked", "Ranked"], ["missing", "Not ranked"]] as const).map(([k, l]) => <button type="button" key={k} aria-pressed={show === k} onClick={() => setPrefsShow(v => ({ ...v, [id]: k }))}>{l}</button>)}
+                                </div>
+                                <button type="button" onClick={() => exportLabPrefs(id)}>Export Excel</button>
+                              </div>
+                              <h4 className="ra-prefs-h">Demand for each lab</h4>
+                              <div className="ra-table-wrap"><table className="ra-table ra-prefs-demand">
+                                <thead><tr><th>#</th><th>Lab</th><th>1st choice</th><th>In top 4</th><th>Average rank</th></tr></thead>
+                                <tbody>{demand.map((d, i) => <tr key={d.lab}><td className="ra-muted">{i + 1}</td><td>{d.lab}</td><td>{d.first}</td><td><b>{d.top4}</b></td><td>{d.avg.toFixed(1)}</td></tr>)}</tbody>
+                              </table></div>
+                              <h4 className="ra-prefs-h">Students ({rows.length})</h4>
+                              <div className="ra-table-wrap"><table className="ra-table ra-prefs-people">
+                                <thead><tr><th>Student</th><th>1st</th><th>2nd</th><th>3rd</th><th>4th</th><th>Full ranking</th></tr></thead>
+                                <tbody>{rows.map(({ p, rank, at }) => <tr key={p._id}>
+                                  <td><strong>{p.fullName}</strong><br /><span className="ra-muted">{p.registrationId || "No ID"} · {p.college}</span></td>
+                                  {rank.length ? <>
+                                    {[0, 1, 2, 3].map(i => <td key={i}>{rank[i] || ""}</td>)}
+                                    <td><details><summary>All {rank.length}{at ? ` · ${day(at)}` : ""}</summary><ol>{rank.map(l => <li key={l}>{l}</li>)}</ol></details></td>
+                                  </> : <td colSpan={5} className="ra-muted">Not ranked yet</td>}
+                                </tr>)}</tbody>
+                              </table></div>
+                            </div>;
+                          })()}
 
                           {tab === "students" && <dl className="registration-admin-stats ra-ev-stats">
                             <div><dt>Registered</dt><dd>{s.registered.length}</dd></div>
@@ -1220,7 +1290,7 @@ export default function AdminDashboard() {
                             <div><dt>Registered</dt><dd>{s.registered.length}</dd></div>
                           </dl>}
 
-                          <div className="ra-ev-tools">
+                          {tab !== "prefs" && <div className="ra-ev-tools">
                             <label className="ra-grow">Find a student{canTeam ? " or team" : ""}<input type="search" value={evQuery[id] || ""} onChange={e => setEvQuery(qq => ({ ...qq, [id]: e.target.value }))} placeholder={`Name, login ID, college, phone${canTeam ? " or team" : ""}`} /></label>
                             {tab === "students" && <>
                               <button type="button" disabled={!s.registered.length} onClick={() => void copyContacts(id)}>Copy contact list</button>
@@ -1229,7 +1299,7 @@ export default function AdminDashboard() {
                             {tab === "attendance" && <div className="ra-seg" role="group" aria-label="Show">
                               {([["all", "Everyone"], ["waiting", "Not yet arrived"], ["present", "Present"]] as const).map(([k, l]) => <button type="button" key={k} aria-pressed={(arrived[id] || "all") === k} onClick={() => setArrived(a => ({ ...a, [id]: k }))}>{l}</button>)}
                             </div>}
-                          </div>
+                          </div>}
                           {tab === "students" && <p className="ra-tip">Everyone registered for this event. <b>Copy contact list</b> copies names and phone numbers (e.g. to make a WhatsApp group).</p>}
                           {tab === "attendance" && <p className="ra-tip">On event day, tap <b>Mark present</b> as each student arrives{canTeam ? <>, or <b>Check in team</b> for a whole team</> : null}. Tap again to undo. Everyone signed in to this event sees the same list.</p>}
                           {tab === "teams" && <p className="ra-tip">Tick students who don&apos;t have a team, then type a team name in the dark bar at the bottom and press <b>Make team</b>. Type an existing team&apos;s name to add them to it. Teams can have up to {rules[id]?.max} members{pairing ? `; this event needs at least ${rules[id]?.min}` : ""}.</p>}
