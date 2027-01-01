@@ -92,6 +92,9 @@ export default function AdminDashboard() {
   const [mailAcc, setMailAcc] = useState<"all" | "requested" | AccommodationStatus>("all");
   const [mailPay, setMailPay] = useState<"all" | "paid" | "unpaid">("all");
   const [mailGender, setMailGender] = useState("all");
+  // "Only these people": a pasted list of emails (or the ones an earlier email could not reach) replaces the filters.
+  const [mailOnlyText, setMailOnlyText] = useState("");
+  const [lastMail, setLastMail] = useState<{ subject: string; body: string; files: typeof mailFiles } | null>(null);
   const [mailSubject, setMailSubject] = useState("");
   const [mailBody, setMailBody] = useState("");
   const [sign, setSign] = useSignature();
@@ -506,7 +509,7 @@ export default function AdminDashboard() {
         const result = await response.json().catch(() => ({}));
         if (response.ok) {
           setMailJob(result.job);
-          if (result.job.status !== "sending") { setMailSubject(""); setMailBody(""); setMailFiles([]); }
+          if (result.job.status !== "sending") { setLastMail({ subject: mailSubject, body: mailBody, files: mailFiles }); setMailSubject(""); setMailBody(""); setMailFiles([]); }
         } else setMailJob({ ...mailJob, status: "failed" });
       } catch { /* try again on the next tick */ setMailJob({ ...mailJob }); }
     }, 2000);
@@ -607,7 +610,12 @@ export default function AdminDashboard() {
     document.getElementById(`acc-${accVisible[0]._id}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [accQuery, accVisible, section]);
   const genders = useMemo(() => Array.from(new Set(participants.map(p => p.gender?.trim()).filter(Boolean) as string[])).sort(), [participants]);
+  const mailOnly = useMemo(() => {
+    const list = (mailOnlyText.match(/[^\s,;<>()"']+@[^\s,;<>()"']+/g) || []).map(x => x.toLowerCase());
+    return list.length ? new Set(list) : null;
+  }, [mailOnlyText]);
   const recipients = useMemo(() => participants.filter(p => {
+    if (mailOnly) return !!p.email && mailOnly.has(p.email.toLowerCase());
     const ev = p.events || [];
     if (mailEvents.length || mailNoEvents) {
       const inEvent = mailEvents.some(id => ev.includes(id));
@@ -617,7 +625,7 @@ export default function AdminDashboard() {
     if (mailPay !== "all" && (mailPay === "paid") !== paid(p)) return false;
     if (mailGender !== "all" && p.gender?.trim() !== mailGender) return false;
     return !!p.email;
-  }).sort((a, b) => a.fullName.localeCompare(b.fullName)), [participants, mailEvents, mailNoEvents, mailAcc, mailPay, mailGender]);
+  }).sort((a, b) => a.fullName.localeCompare(b.fullName)), [participants, mailEvents, mailNoEvents, mailAcc, mailPay, mailGender, mailOnly]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -897,6 +905,8 @@ export default function AdminDashboard() {
                     <span className="ra-muted">{p.registrationId || "No ID"} · {p.gender || "Gender not given"} · {p.college}</span>
                     <span className="ra-pcard-meta">{p.mobile && <a href={`tel:${p.mobile}`}>{p.mobile}</a>}
                       <span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
+                      {p.extraRoom?.status === "paid" && <span className="ra-badge ok" title={p.extraRoom.receipt || ""}>Room ₹{p.extraRoom.amount} paid</span>}
+                      {p.extraRoom?.status === "declined" && <span className="ra-badge">Declined paid room</span>}
                       {p.collegeId && <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">College ID</a>}</span>
                     {st === "cancelled" && p.accommodation?.cancelReason && <small className="ra-muted">Reason: {p.accommodation.cancelReason}</small>}
                   </div>
@@ -1020,7 +1030,9 @@ export default function AdminDashboard() {
                       const working = saving === p._id;
                       return <tr key={p._id}>
                         <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.gender || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
-                        <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span></td>
+                        <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
+                          {p.extraRoom?.status === "paid" && <span className="ra-badge ok" title={p.extraRoom.receipt || ""}>Room ₹{p.extraRoom.amount} paid</span>}
+                          {p.extraRoom?.status === "declined" && <span className="ra-badge">Declined paid room</span>}</td>
                         <td>{p.collegeId ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">View</a> : <span className="ra-muted">—</span>}</td>
                         <td><span className={`ra-badge ${accBadge(st)}`}>{accLabel(st)}</span>
                           {st === "cancelled" && p.accommodation?.cancelReason && <small className="ra-muted ra-cancel-reason">Reason: {p.accommodation.cancelReason}</small>}</td>
@@ -1071,6 +1083,12 @@ export default function AdminDashboard() {
                     </select></label>
                     <button type="button" onClick={() => { setMailEvents([]); setMailNoEvents(false); setMailAcc("all"); setMailPay("all"); setMailGender("all"); }}>Clear filters</button>
                   </div>
+                  <details className="ra-mail-only" open={!!mailOnlyText}>
+                    <summary>Send only to specific people (paste their emails)</summary>
+                    <textarea value={mailOnlyText} rows={3} onChange={e => setMailOnlyText(e.target.value)}
+                      placeholder="Paste email addresses, separated by commas or new lines. The filters above are ignored while this has emails." />
+                    {mailOnly && <p className="ra-muted">{recipients.length} of {mailOnly.size} emails match a participant. <button type="button" onClick={() => setMailOnlyText("")}>Clear and use filters</button></p>}
+                  </details>
                   <details className="ra-mail-list">
                     <summary><strong>{recipients.length}</strong> {recipients.length === 1 ? "recipient" : "recipients"} — show list</summary>
                     {recipients.length ? <ul>{recipients.map(p => <li key={p._id}>{p.fullName} <span className="ra-muted">{p.email}</span></li>)}</ul>
@@ -1100,6 +1118,13 @@ export default function AdminDashboard() {
                     &ldquo;{mailJob.subject}&rdquo;: {mailJob.sent} of {mailJob.total} sent{mailJob.failed ? `, ${mailJob.failed} failed` : ""}.
                     <meter min={0} max={mailJob.total} value={mailJob.sent + mailJob.failed} aria-label="Sending progress" />
                     {mailJob.failedEmails.length > 0 && <p className="ra-muted">Not delivered: {mailJob.failedEmails.join(", ")}</p>}
+                    {mailJob.status !== "sending" && mailJob.failedEmails.length > 0 && (
+                      <button type="button" className="ra-send" onClick={() => {
+                        setMailOnlyText(mailJob.failedEmails.join(", "));
+                        if (lastMail && !mailSubject.trim() && !mailBody.trim()) { setMailSubject(lastMail.subject); setMailBody(lastMail.body); setMailFiles(lastMail.files); }
+                        document.querySelector(".ra-mail-only")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }}>Set up a resend to these {mailJob.failedEmails.length}</button>
+                    )}
                     {!!mailJob.errors?.length && <p className="ra-muted">Reason: {mailJob.errors.join(" · ")}</p>}
                   </div>}
                 </form>
