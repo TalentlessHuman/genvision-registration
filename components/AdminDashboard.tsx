@@ -74,7 +74,7 @@ export default function AdminDashboard() {
   const [present, setPresent] = useState<Record<string, Record<string, boolean>>>({});
   const [capacity, setCapacity] = useState<Capacity>(null);
   // Accommodation controls
-  const [accFilter, setAccFilter] = useState<"requested" | "awaiting_payment" | "pending" | "waitlisted" | "allotted" | "cancelled" | "room_paid" | "room_to_pay" | "room_declined">("requested");
+  const [accFilter, setAccFilter] = useState<"requested" | "awaiting_payment" | "pending" | "waitlisted" | "allotted" | "cancelled" | "room_paid" | "room_to_pay" | "room_declined" | "room_started">("requested");
   const [accQuery, setAccQuery] = useState("");
   const [rooms, setRooms] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -617,11 +617,12 @@ export default function AdminDashboard() {
     p.extraRoom?.status === "paid" ? "paid" : p.extraRoom?.status === "declined" ? "declined"
       : ["pending", "waitlisted", "awaiting_payment"].includes(accStatus(p)) ? "to_pay" : "none";
   const roomPayCount = useMemo(() => {
-    const c = { paid: 0, to_pay: 0, to_pay_fee_first: 0, declined: 0, amount: 0 };
+    const c = { paid: 0, to_pay: 0, to_pay_fee_first: 0, declined: 0, started: 0, amount: 0 };
     roomSeekers.forEach(p => {
       const r = roomPay(p);
       if (r === "paid") { c.paid += 1; c.amount += Number(p.extraRoom?.amount || 0); }
       if (r === "declined") c.declined += 1;
+      if (p.extraRoom?.status === "created") c.started += 1;
       if (r === "to_pay") { c.to_pay += 1; if (accStatus(p) === "awaiting_payment") c.to_pay_fee_first += 1; }
     });
     return c;
@@ -631,7 +632,7 @@ export default function AdminDashboard() {
     const q = accQuery.trim().toLowerCase();
     return roomSeekers
       .filter(p => accFilter === "requested" || (accFilter === "room_paid" ? roomPay(p) === "paid" : accFilter === "room_to_pay" ? roomPay(p) === "to_pay"
-        : accFilter === "room_declined" ? roomPay(p) === "declined" : accStatus(p) === accFilter))
+        : accFilter === "room_declined" ? roomPay(p) === "declined" : accFilter === "room_started" ? p.extraRoom?.status === "created" : accStatus(p) === accFilter))
       .filter(p => !q || [p.fullName, p.registrationId, p.college, p.mobile, p.accommodation?.location].some(v => v?.toLowerCase().includes(q)))
       .sort((a, b) => {
         const order = { pending: 0, waitlisted: 1, awaiting_payment: 2, allotted: 3, cancelled: 4, not_requested: 5 };
@@ -701,7 +702,7 @@ export default function AdminDashboard() {
     "Room amount (₹)": p.extraRoom?.status === "paid" ? p.extraRoom.amount ?? "" : "", "Room receipt": p.extraRoom?.receipt || "",
     "Room payment ID": p.extraRoom?.status === "paid" ? p.extraRoom.paymentId || "" : "",
     "Room paid on": p.extraRoom?.paidAt ? new Date(p.extraRoom.paidAt).toLocaleString("en-IN") : ""
-  })), "Accommodation", `genvision-accommodation${accFilter === "room_paid" ? "-paid-rooms" : accFilter === "room_to_pay" ? "-room-still-to-pay" : ""}.xlsx`);
+  })), "Accommodation", `genvision-accommodation${accFilter === "room_paid" ? "-paid-rooms" : accFilter === "room_to_pay" ? "-room-still-to-pay" : accFilter === "room_started" ? "-room-payment-started" : ""}.xlsx`);
 
   // Lab visit: each student's ranking is saved as the answer "Lab preferences (1 = most wanted)", like "1) Lab A | 2) Lab B".
   const LAB_PREFS_Q = "Lab preferences (1 = most wanted)";
@@ -1064,6 +1065,8 @@ export default function AdminDashboard() {
                   <button type="button" aria-pressed={accFilter === "room_paid"} onClick={() => { setAccView("table"); setAccFilter("room_paid"); }}>Paid <b>{roomPayCount.paid}</b></button>
                   <button type="button" aria-pressed={accFilter === "room_to_pay"} onClick={() => { setAccView("table"); setAccFilter("room_to_pay"); }}>Still to pay <b>{roomPayCount.to_pay}</b></button>
                   <button type="button" aria-pressed={accFilter === "room_declined"} onClick={() => { setAccView("table"); setAccFilter("room_declined"); }}>Declined <b>{roomPayCount.declined}</b></button>
+                  <button type="button" aria-pressed={accFilter === "room_started"} title="Opened the ₹663 payment but the site did not hear back. Use Confirm room payment to check Razorpay."
+                    onClick={() => { setAccView("table"); setAccFilter("room_started"); }}>Payment started <b>{roomPayCount.started}</b></button>
                   <span className="ra-muted">₹{roomPayCount.amount.toLocaleString("en-IN")} collected{roomPayCount.to_pay_fee_first ? ` · ${roomPayCount.to_pay_fee_first} of those still to pay must pay the registration fee first` : ""}. Deadline 4 Jan, 12 noon. Tap a number to see the list, then Export Excel.</span>
                 </div>
                 <div className="ra-filters">
@@ -1074,7 +1077,7 @@ export default function AdminDashboard() {
                   </div>
                   {view === "table" && <label>Status<select value={accFilter} onChange={e => setAccFilter(e.target.value as typeof accFilter)}>
                     <option value="requested">All requests</option><option value="pending">Pending</option><option value="awaiting_payment">Awaiting payment</option><option value="waitlisted">Waitlisted</option><option value="allotted">Allotted</option><option value="cancelled">Cancelled</option>
-                    <option value="room_paid">Paid room (₹663)</option><option value="room_to_pay">Still to pay ₹663</option><option value="room_declined">Declined paid room</option>
+                    <option value="room_paid">Paid room (₹663)</option><option value="room_to_pay">Still to pay ₹663</option><option value="room_declined">Declined paid room</option><option value="room_started">Room payment started</option>
                   </select></label>}
                   <button type="button" onClick={() => void exportAccommodation().catch(() => setMessage("Could not export accommodation."))} disabled={busy || !accVisible.length}>
                     Export Excel ({accVisible.length})
