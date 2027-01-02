@@ -142,6 +142,25 @@ export async function confirmRazorpayPayment(id: string): Promise<{ transactionI
   return { transactionId: data.participant?.razorpayPaymentId || "", orderId: data.participant?.razorpayOrderId || "" };
 }
 
+export async function confirmRoomPayment(id: string): Promise<{ paymentId: string; receipt: string }> {
+  const secret = process.env.REGISTRATION_BRIDGE_SECRET;
+  if (!secret) throw new BridgeError("The participant service is unavailable.", 503);
+  let response: Response;
+  try {
+    response = await fetch(`${MAIN_PORTAL_API}/external/participants/${encodeURIComponent(id)}/confirm-room-payment`, {
+      method: "POST", headers: { "x-bridge-secret": secret }, cache: "no-store", signal: AbortSignal.timeout(75000)
+    });
+  } catch {
+    throw new BridgeError("The participant service is unavailable.", 502);
+  }
+  const data = await response.json().catch(() => ({} as any));
+  if (!response.ok) {
+    const safe = [400, 403, 404, 409, 502, 503].includes(response.status);
+    throw new BridgeError(safe && data.message ? data.message : "Could not confirm the room payment.", safe ? response.status : 502);
+  }
+  return { paymentId: data.paymentId || "", receipt: data.receipt || "" };
+}
+
 export type EmailJob = { id: string; subject: string; total: number; sent: number; failed: number; failedEmails: string[]; errors?: string[]; status: "sending" | "done" | "failed"; startedAt: string; finishedAt: string | null };
 
 async function emailRequest(path: string, init: RequestInit = {}) {
