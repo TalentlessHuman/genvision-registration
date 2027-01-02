@@ -1042,7 +1042,7 @@ export default function AdminDashboard() {
                   <button type="button" aria-pressed={accFilter === "room_paid"} onClick={() => { setAccView("table"); setAccFilter("room_paid"); }}>Paid <b>{roomPayCount.paid}</b></button>
                   <button type="button" aria-pressed={accFilter === "room_to_pay"} onClick={() => { setAccView("table"); setAccFilter("room_to_pay"); }}>Still to pay <b>{roomPayCount.to_pay}</b></button>
                   <button type="button" aria-pressed={accFilter === "room_declined"} onClick={() => { setAccView("table"); setAccFilter("room_declined"); }}>Declined <b>{roomPayCount.declined}</b></button>
-                  <span className="ra-muted">₹{roomPayCount.amount.toLocaleString("en-IN")} collected{roomPayCount.to_pay_fee_first ? ` · ${roomPayCount.to_pay_fee_first} of those still to pay must pay the registration fee first` : ""}. Deadline 3 Jan, 11:59 pm. Tap a number to see the list, then Export Excel.</span>
+                  <span className="ra-muted">₹{roomPayCount.amount.toLocaleString("en-IN")} collected{roomPayCount.to_pay_fee_first ? ` · ${roomPayCount.to_pay_fee_first} of those still to pay must pay the registration fee first` : ""}. Deadline 4 Jan, 12 noon. Tap a number to see the list, then Export Excel.</span>
                 </div>
                 <div className="ra-filters">
                   <label className="ra-grow">Find a student<input type="search" value={accQuery} onChange={e => setAccQuery(e.target.value)} placeholder="Name, login ID, college, phone or room" /></label>
