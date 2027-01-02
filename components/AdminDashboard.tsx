@@ -364,6 +364,24 @@ export default function AdminDashboard() {
     }
   }
 
+  async function confirmRoomPayment(person: Participant) {
+    // Same as Confirm payment, for the ₹663 room: the room is confirmed only if Razorpay captured the full amount.
+    const note = (text: string, ok = false) => setPayNotes(n => ({ ...n, [`room-${person._id}`]: { text, ok } }));
+    setSaving(`room-${person._id}`);
+    note("Checking Razorpay…", true);
+    try {
+      const response = await fetch(`/api/registrations/${encodeURIComponent(person._id)}/confirm-room-payment`, { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) { note(result.error || "Could not confirm the room payment."); return; }
+      note(`Room payment confirmed${result.paymentId ? ` (transaction ${result.paymentId})` : ""}.`, true);
+      void load();
+    } catch {
+      note("Could not reach the server. Refresh before retrying.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
   async function setAccommodation(person: Participant, status: "pending" | "waitlisted" | "allotted" | "cancelled") {
     const location = (rooms[person._id] ?? person.accommodation?.location ?? "").trim();
     if (status === "allotted" && !location) { setMessage(`Enter the hostel and room for ${person.fullName} before allotting.`); return; }
@@ -961,6 +979,10 @@ export default function AdminDashboard() {
                       <span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
                       {p.extraRoom?.status === "paid" && <span className="ra-badge ok" title={p.extraRoom.receipt || ""}>Room ₹{p.extraRoom.amount} paid</span>}
                       {p.extraRoom?.status === "declined" && <span className="ra-badge">Declined paid room</span>}
+                      {p.extraRoom?.status === "created" && <><span className="ra-badge warn" title="The student opened the ₹663 payment but the site did not hear back that it was paid">Room payment started</span>
+                        <button type="button" className="ra-confirm-pay" disabled={busy || saving === `room-${p._id}`} title="Checks Razorpay and confirms the room only if Razorpay captured the full ₹663"
+                          onClick={() => void confirmRoomPayment(p)}>{saving === `room-${p._id}` ? "Checking…" : "Confirm room payment"}</button></>}
+                      {payNotes[`room-${p._id}`] && <small className={`ra-pay-note${payNotes[`room-${p._id}`].ok ? " ok" : ""}`} role="status">{payNotes[`room-${p._id}`].text}</small>}
                       {p.collegeId && <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">College ID</a>}</span>
                     {st === "cancelled" && p.accommodation?.cancelReason && <small className="ra-muted">Reason: {p.accommodation.cancelReason}</small>}
                   </div>
@@ -1094,7 +1116,11 @@ export default function AdminDashboard() {
                         <td><strong>{p.fullName}</strong></td><td>{p.registrationId || "—"}</td><td>{p.gender || "—"}</td><td>{p.college}</td><td>{p.mobile}</td>
                         <td><span className={`ra-badge ${paid(p) ? "ok" : ""}`}>{paymentLabel(p)}</span>
                           {p.extraRoom?.status === "paid" && <span className="ra-badge ok" title={p.extraRoom.receipt || ""}>Room ₹{p.extraRoom.amount} paid</span>}
-                          {p.extraRoom?.status === "declined" && <span className="ra-badge">Declined paid room</span>}</td>
+                          {p.extraRoom?.status === "declined" && <span className="ra-badge">Declined paid room</span>}
+                      {p.extraRoom?.status === "created" && <><span className="ra-badge warn" title="The student opened the ₹663 payment but the site did not hear back that it was paid">Room payment started</span>
+                        <button type="button" className="ra-confirm-pay" disabled={busy || saving === `room-${p._id}`} title="Checks Razorpay and confirms the room only if Razorpay captured the full ₹663"
+                          onClick={() => void confirmRoomPayment(p)}>{saving === `room-${p._id}` ? "Checking…" : "Confirm room payment"}</button></>}
+                      {payNotes[`room-${p._id}`] && <small className={`ra-pay-note${payNotes[`room-${p._id}`].ok ? " ok" : ""}`} role="status">{payNotes[`room-${p._id}`].text}</small>}</td>
                         <td>{p.collegeId ? <a href={idCardUrl(p)} target="_blank" rel="noopener noreferrer">View</a> : <span className="ra-muted">—</span>}</td>
                         <td><span className={`ra-badge ${accBadge(st)}`}>{accLabel(st)}</span>
                           {st === "cancelled" && p.accommodation?.cancelReason && <small className="ra-muted ra-cancel-reason">Reason: {p.accommodation.cancelReason}</small>}</td>
